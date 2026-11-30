@@ -27,7 +27,9 @@ insert into public.profili (id, nome, data_nascita, provincia, mi_presento_come)
   (pg_temp.p(5), 'Cinque', '1990-01-01', 'MI', 'uomo'), (pg_temp.p(6), 'Sei', '1990-01-01', 'MI', 'non_binario'),
   (pg_temp.p(7), 'Sette', '1990-01-01', 'MI', 'donna'), (pg_temp.p(8), 'Otto', '1990-01-01', 'MI', 'uomo'),
   (pg_temp.p(9), 'Nove', '1990-01-01', 'EE', 'uomo');
-update public.profili set passo = 11 where id <> pg_temp.p(8) and id::text like '72727272-%';
+-- 10 = ultimo passo dell'iscrizione nell'app v4 («Fatto»); i profili vecchi al passo 11 contano lo stesso.
+update public.profili set passo = 10 where id <> pg_temp.p(8) and id::text like '72727272-%';
+update public.profili set passo = 11 where id = pg_temp.p(1);
 insert into public.filtri (utente_id, cerco, consenso_cerco_il, consenso_versione_informativa, eta_min, eta_max, raggio) values
   (pg_temp.p(1), '{uomini}', now(), '1.5', 18, 99, 'italia'), (pg_temp.p(2), '{uomini}', now(), '1.5', 18, 99, 'citta'),
   (pg_temp.p(3), '{donne}', now(), '1.5', 18, 99, 'italia'), (pg_temp.p(4), '{uomini}', now(), '1.5', 18, 99, 'italia'),
