@@ -101,7 +101,7 @@ jobs:
           try: d = json.load(sys.stdin)
           except Exception: print("Log di Supabase: non leggibili"); sys.exit()
           righe = d.get("result")
-          if righe is None: print("Log di Supabase: nessun risultato", sorted(d.keys()), str(d.get("error", ""))[:200]); sys.exit()
+          if righe is None: print("Log di Supabase: nessun risultato", str(d.get("message", ""))[:200], str(d.get("error", ""))[:200]); sys.exit()
           if not righe: print("Log di Supabase: nessuna chiamata a email_invitata o stato_invito_tester nell ultima ora")
           for x in righe:
               t = x.get("timestamp")
