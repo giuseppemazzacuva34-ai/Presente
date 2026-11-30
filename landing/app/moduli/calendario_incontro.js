@@ -4,7 +4,7 @@
 // richiesta in più al server, nessun nome, nessuna foto, niente salvataggi locali, niente log.
 // Scelte tecniche: durata di 2 ore (solo per il calendario, non è una regola dell'incontro); UID stabile dalla porta,
 // così se si scarica di nuovo dopo «Cambia luogo» il calendario aggiorna lo stesso evento; un promemoria 2 ore prima
-// come quello della spec (passo 5). Testi provvisori, da rivedere con «contenuti».
+// come quello della spec (passo 5) e, con D157 A, uno il giorno prima alle 18:00 di Roma. Testi provvisori, da rivedere con «contenuti».
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const DUE_ORE = 2 * 60 * 60 * 1000;
@@ -17,8 +17,28 @@ export const TESTI_CALENDARIO = Object.freeze({
   titolo: "Incontro su Presente",
   descrizione: "Quando arrivi, apri Presente e tocca «Sono qui». Scegliete sempre un posto pubblico e frequentato.",
   promemoria: "Tra 2 ore hai il tuo incontro su Presente.",
+  // D157 A (30/11): promemoria del giorno prima alle 18:00 dal calendario. Provvisorio, senza nomi.
+  promemoriaGiornoPrima: (ora) => `Domani alle ${ora} hai il tuo incontro su Presente.`,
   errore: "Non sono riuscito a creare il file. Riprova tra poco.",
 });
+
+const FUSO = "Europe/Rome";
+const ORA_ROMA = new Intl.DateTimeFormat("it-IT", { timeZone: FUSO, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const PARTI_ROMA = new Intl.DateTimeFormat("en-CA", { timeZone: FUSO, year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const parti = (d) => Object.fromEntries(PARTI_ROMA.formatToParts(d).map((x) => [x.type, Number(x.value)]));
+
+// D157 A: l'istante delle 18:00 di Roma del giorno prima dell'incontro, anche col cambio d'ora (due passi bastano).
+function diciottoDelGiornoPrima(inizio) {
+  const p = parti(inizio);
+  const voluto = Date.UTC(p.year, p.month - 1, p.day - 1, 18, 0);
+  let t = voluto;
+  for (let i = 0; i < 2; i += 1) {
+    const q = parti(new Date(t));
+    t += voluto - Date.UTC(q.year, q.month - 1, q.day, q.hour % 24, q.minute);
+  }
+  return new Date(t);
+}
 
 const dataIcs = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 // RFC 5545, 3.3.11: barra, punto e virgola, virgola e a capo vanno protetti.
@@ -60,8 +80,14 @@ export function testoIcs(dati, adesso = new Date()) {
     `LOCATION:${proteggi(luogo.trim())}`,
     `DESCRIPTION:${proteggi(TESTI_CALENDARIO.descrizione)}`,
     "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT2H", `DESCRIPTION:${proteggi(TESTI_CALENDARIO.promemoria)}`, "END:VALARM",
-    "END:VEVENT", "END:VCALENDAR",
   ];
+  // D157 A: il promemoria del giorno prima alle 18:00, solo se è ancora nel futuro.
+  const giornoPrima = diciottoDelGiornoPrima(inizio);
+  if (giornoPrima > new Date(adesso)) {
+    righe.push("BEGIN:VALARM", "ACTION:DISPLAY", `TRIGGER;VALUE=DATE-TIME:${dataIcs(giornoPrima)}`,
+      `DESCRIPTION:${proteggi(TESTI_CALENDARIO.promemoriaGiornoPrima(ORA_ROMA.format(inizio)))}`, "END:VALARM");
+  }
+  righe.push("END:VEVENT", "END:VCALENDAR");
   return righe.map(piega).join("\r\n") + "\r\n";
 }
 
