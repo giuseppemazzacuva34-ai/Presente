@@ -1,9 +1,10 @@
 # Prova nel browser di «Entra nella stanza» e della domanda «Vuoi entrare intanto nella Stanza Italia?» (#3 v1, v1.1,
 # v1.2) con Chromium e Supabase FINTO in memoria. Nessun dato reale.
 # Uso: node scripts/server_locale.mjs "$PWD" &  poi  python3 scripts/prova_entra_stanza.py <cartella per le schermate>
+# Home del design v4 (#349, schermata 16): il pulsante è «Ci sarò lunedì».
 # Controlla: profilo completo con «Solo la mia zona» e zona spenta → contatore senza «Intanto entri nella Stanza Italia»,
 # domanda con i due pulsanti; «Aspetto la mia zona» la nasconde senza salvare; «Sì, allarga il raggio» salva solo
-# raggio «italia»; «Entra nella stanza» manda un corpo vuoto e mostra lunedì e scadenza; «Ci ripenso» cancella; console pulita.
+# raggio «italia»; «Ci sarò lunedì» manda un corpo vuoto e mostra lunedì e scadenza; «Ci ripenso» cancella; console pulita.
 import asyncio, sys, json, re, base64
 from urllib.parse import urlparse
 from playwright.async_api import async_playwright
@@ -43,27 +44,29 @@ async def prova(b, nome, aspetta):
             if m.group(1) == "filtri": filtri_salvati.append(corpo)
             db[m.group(1)].update(corpo); return await route.fulfill(status=201, body="")
         if re.match(r"^/storage/v1/object/list/", p): return await ok([])
+        # Home v4: le altre letture (stanze, porte, incontri…) sono vuote; le scritture inattese restano errori.
+        if (r.method == "GET" and p.startswith("/rest/v1/")) or p.startswith("/rest/v1/rpc/"): return await ok([])
         raise AssertionError(f"chiamata inattesa {r.method} {r.url}")
     ctx = await b.new_context(viewport={"width": 390, "height": 844})
     await ctx.route(SUPA + "/**", supabase)
     await ctx.route("**/app/config.json", lambda route: route.fulfill(status=200, body=json.dumps(CONFIG), content_type="application/json"))
+    await ctx.route("**/app/api/**", lambda route: route.fulfill(status=404, body='{"ok":false}', content_type="application/json"))
     await ctx.route("**/app/api/provincia-lista", lambda route: route.fulfill(status=200, body='{"sigla":null}', content_type="application/json"))
     await ctx.route("**/app/api/zona", lambda route: route.fulfill(status=200, body=json.dumps({"zona": "Milano e dintorni", "accesa": False, "testo": ZONA}), content_type="application/json"))
     errori = []
     pg = await ctx.new_page()
-    pg.on("console", lambda m: errori.append(f"{m.type}: {m.text}") if m.type in ("error", "warning") else None)
+    pg.on("console", lambda m: errori.append(f"{m.type}: {m.text}") if m.type in ("error", "warning") and "404" not in m.text else None)  # 404: Worker finto
     pg.on("pageerror", lambda e: errori.append(f"pageerror: {e}"))
     async def clic(testo):
         await pg.locator("button").filter(has_text=re.compile("^" + re.escape(testo) + "$")).first.click()
-    h1 = lambda testo: pg.wait_for_function(f"() => document.querySelector('h1') && document.querySelector('h1').textContent === {json.dumps(testo)}")
     await pg.goto("http://localhost:8787/app/"); await clic("Entra")
     await pg.fill("#email", "prova@example.com"); await clic("Mandami il link"); await pg.fill("#codice", "123456"); await clic("Entra")
-    await h1("Il tuo profilo è pronto.")
+    await pg.wait_for_selector("#conto-settimana")  # home v4 (#349): mai «Il tuo profilo è pronto»
     await pg.wait_for_selector("#contatore-zona")
     testo = await pg.locator("#contatore-zona").inner_text()
     assert testo == "Milano e dintorni: mancano 7 persone per aprire le stanze della tua zona.", testo
     await pg.wait_for_selector("#domanda-italia")
-    await pg.wait_for_selector("button:has-text('Entra nella stanza'):not([disabled])")
+    await pg.wait_for_selector("button:has-text('Ci sarò lunedì'):not([disabled])")
     await pg.screenshot(path=f"{S}/stanza-{nome}-home.png", full_page=True)
 
     if aspetta:
@@ -78,7 +81,7 @@ async def prova(b, nome, aspetta):
         assert not await pg.locator("#domanda-italia").count()
         assert "Intanto entri nella Stanza Italia." in await pg.locator("#contatore-zona").inner_text()
 
-    await clic("Entra nella stanza")
+    await clic("Ci sarò lunedì")  # il vecchio «Entra nella stanza» (schermata 16 v4)
     await pg.wait_for_selector("#conferma-stanza")
     conferma = await pg.locator("#conferma-stanza").inner_text()
     assert conferma == "Ci sei: entri nella stanza di lunedì 16 novembre alle 9:00. Puoi ripensarci fino a domenica 15 novembre alle 23:59.", conferma
