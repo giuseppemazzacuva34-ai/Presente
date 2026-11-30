@@ -23,14 +23,21 @@ export const MESSAGGI = {
   generico: "Qualcosa non ha funzionato. Riprova tra poco.",
   // Solo con ACCESSO_APP = «tester»: l'email non è tra quelle dei tester.
   non_aperto: "Accesso non ancora aperto: ti avvisiamo noi appena tocca alla tua città.",
+  // Codici d'invito del test interno (#8, spec v1.1 punto 4).
+  invito_assente: "Questo codice non esiste. Controlla le lettere.",
+  invito_usato: "Questo codice è già stato usato. Chiedine uno nuovo a chi ti ha invitato.",
+  invito_scaduto: "Questo codice è scaduto. Chiedine uno nuovo a chi ti ha invitato.",
+  email_esistente: "Con questa email c'è già un account: scrivi a chi ti ha invitato.",
 };
 
 // Motivi che il Worker può dare in modo tester; qualunque altra cosa diventa «generico».
-const MOTIVI_SERVER = new Set(["email", "troppe", "non_aperto", "generico"]);
+const MOTIVI_SERVER = new Set(["email", "troppe", "non_aperto", "generico", "invito_assente", "invito_usato", "invito_scaduto", "email_esistente"]);
 
 // viaServer: true con ACCESSO_APP = «tester» (config.json dice modo «tester»): l'email la chiede il Worker
 // (/app/api/accesso), che la manda solo agli indirizzi dei tester. Codice, link e rinnovo restano su Supabase.
-export function creaAccesso({ supabaseUrl, supabaseAnonKey, fetch: f = globalThis.fetch, memoria = null, adesso = () => Date.now(), viaServer = false }) {
+// invito: funzione che dà il codice d'invito del link personale (#8), oppure null; va al Worker solo in modo tester.
+export function creaAccesso({ supabaseUrl, supabaseAnonKey, fetch: f = globalThis.fetch, memoria = null, adesso = () => Date.now(), viaServer = false,
+  invito = () => null }) {
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(supabaseUrl || "") && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(supabaseUrl || "")) {
     throw new Error("Indirizzo Supabase non valido");
   }
@@ -84,7 +91,9 @@ export function creaAccesso({ supabaseUrl, supabaseAnonKey, fetch: f = globalThi
   async function mandaLinkTester(pulita) {
     let risposta;
     try {
-      risposta = await f("/app/api/accesso", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: pulita }) });
+      const codice = invito();
+      const corpo = typeof codice === "string" && codice ? { email: pulita, invito: codice } : { email: pulita };
+      risposta = await f("/app/api/accesso", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) });
     } catch {
       return { ok: false, motivo: "rete" };
     }
@@ -168,4 +177,15 @@ export function creaAccesso({ supabaseUrl, supabaseAnonKey, fetch: f = globalThi
       if (s) await chiama("/auth/v1/logout", { token: s.accessToken });
     },
   };
+}
+
+// Link personale del test interno (#8): /app/?invito=CODICE. Il codice si legge una volta e si toglie subito
+// dall'indirizzo e dalla cronologia. Solo lettere e numeri, maiuscolo, al massimo 10 simboli (come il Worker).
+export function invitoDaLink(href) {
+  let url;
+  try { url = new URL(href); } catch { return { codice: null, indirizzo: null }; }
+  if (!url.searchParams.has("invito")) return { codice: null, indirizzo: null };
+  const codice = String(url.searchParams.get("invito") || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 10) || null;
+  url.searchParams.delete("invito");
+  return { codice, indirizzo: url.pathname + url.search + url.hash };
 }

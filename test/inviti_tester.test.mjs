@@ -57,12 +57,11 @@ test("l'impronta rifiuta i codici fuori formato (niente impronte di testo libero
   await assert.rejects(() => improntaInvito("ciao"));
 });
 
-test("scadenza: 29/11/2026 23:59:59 ora di Roma (22:59:59 UTC); dalla mezzanotte il codice non vale più", () => {
-  assert.equal(new Date(SCADENZA_INVITI).toISOString(), "2026-11-29T22:59:59.999Z");
-  assert.equal(invitoScaduto(Date.parse("2026-11-24T12:00:00Z")), false);
-  assert.equal(invitoScaduto(Date.parse("2026-11-29T22:59:59Z")), false);
-  assert.equal(invitoScaduto(Date.parse("2026-11-29T23:00:00Z")), true);
-  assert.equal(invitoScaduto(Date.parse("2026-12-06T09:00:00Z")), true);
+test("scadenza: 6/12/2026 23:59:59 ora di Roma (22:59:59 UTC), fine della settimana del test; dopo non vale più", () => {
+  assert.equal(new Date(SCADENZA_INVITI).toISOString(), "2026-12-06T22:59:59.999Z");
+  assert.equal(invitoScaduto(Date.parse("2026-11-30T12:00:00Z")), false);
+  assert.equal(invitoScaduto(Date.parse("2026-12-06T22:59:59Z")), false);
+  assert.equal(invitoScaduto(Date.parse("2026-12-06T23:00:00Z")), true);
 });
 
 const TESTER = { ACCESSO_APP: "tester", EMAIL_TESTER: "giuseppe@example.com" };

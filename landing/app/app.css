@@ -810,3 +810,5 @@ body:has(.chiamata.in-corso) { background: transparent; }
 .app .filo-lunedi .filo-regole { margin: 0; font-size: 12.5px; line-height: 1.5; }
 .app .filo-lunedi .filo-regole strong { color: #F2EDE4; }
 .app .filo-lunedi .bottone { margin-top: auto; width: 100%; }
+/* Codici d'invito nel pannello (#8 passo 2): i link lunghi vanno a capo e si selezionano in un tocco. */
+.voce-coda code { word-break: break-all; user-select: all; font-size: 0.9rem; color: var(--avorio); }

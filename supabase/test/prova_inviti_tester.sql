@@ -22,15 +22,15 @@ insert into auth.users (id, email) values
   ('1a5c3c5c-7777-4000-8000-000000000001', 'uno@example.com'),
   ('1a5c3c5c-7777-4000-8000-000000000002', 'due@example.com');
 
--- Creazione: solo il server, solo impronte esadecimali di 64 caratteri, scadenza fissa del 29/11 23:59 di Roma.
+-- Creazione: solo il server, solo impronte esadecimali di 64 caratteri, scadenza fissa del 6/12 23:59 di Roma.
 set local role service_role;
 select pg_temp.ok(public.crea_inviti_tester(array[pg_temp.h(1), pg_temp.h(2), pg_temp.h(3), pg_temp.h(4)]) = 4,
   'il server crea 4 inviti');
 select pg_temp.ok(public.crea_inviti_tester(array[pg_temp.h(1)]) = 0, 'un''impronta già presente non si duplica');
 select pg_temp.ok(pg_temp.rifiutato($q$select public.crea_inviti_tester(array['ABCDEFGH23'])$q$),
   'un codice in chiaro (non impronta) è rifiutato');
-select pg_temp.ok((select scade from public.inviti_tester where impronta = pg_temp.h(1)) = '2026-11-29 22:59:59.999+00',
-  'scadenza 29/11 23:59:59 ora di Roma');
+select pg_temp.ok((select scade from public.inviti_tester where impronta = pg_temp.h(1)) = '2026-12-06 22:59:59.999+00',
+  'scadenza 6/12 23:59:59 ora di Roma (codici creati dopo il 29/11, scelta del coordinatore del 30/11)');
 select pg_temp.ok((select count(*) from public.inviti_tester where usato is null and utente is null) = 4,
   'i nuovi inviti non sono usati');
 
