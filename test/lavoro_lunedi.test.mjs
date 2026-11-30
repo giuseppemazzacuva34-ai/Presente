@@ -38,6 +38,8 @@ function databaseFinto({ righe = 16, giaFatta = false } = {}) {
     };
     if (nome === "pulisci_stanze_chiuse") return { carte_viste: 4, richiameresti: 3 };
     if (nome === "conteggi_famiglie") return [{ codice: "roma", famiglia: "mista", totale: 16, donne: 8 }];
+    if (nome === "scrivi_stanza_straordinaria") return giaFatta ? { gia_fatta: true, stanze: 0, membri: 0 }
+      : { gia_fatta: false, stanze: argomenti.dati.stanze.length, membri: argomenti.dati.stanze.reduce((s, x) => s + x.membri.length, 0) };
     if (nome === "scrivi_settimana") return giaFatta ? { gia_fatta: true, stanze: 0, membri: 0 }
       : { gia_fatta: false, stanze: argomenti.dati.stanze.length, membri: argomenti.dati.stanze.reduce((s, x) => s + x.membri.length, 0) };
     throw new Error(`funzione inattesa ${nome}`);
@@ -120,4 +122,54 @@ test("legge ACCESSO_APP da wrangler.jsonc (oggi «tester»: il lavoro resta spen
   assert.equal(accessoDaWrangler("{}"), "no");
   assert.equal(accessoDaWrangler('"vars": { "ACCESSO_APP": "tester" }'), "tester");
   assert.equal(accessoDaWrangler(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8")), "tester");
+});
+
+// ── Stanza straordinaria del test interno (D158 A): solo a mano, dopo la decisione di Giuseppe. ──
+const MERCOLEDI = oraDiRoma(2026, 11, 11, 9, 0); // settimana aperta lunedì 9/11, chiude domenica 15/11 alle 21
+const LUNEDI_DOPO = oraDiRoma(2026, 11, 16, 9);
+
+test("straordinaria: a settimana aperta legge le conferme del lunedì dopo e scrive la stanza di questa settimana", async () => {
+  const db = databaseFinto();
+  const esito = await eseguiLunedi({ rpc: db.rpc, adesso: MERCOLEDI, accessoApp: "tester", modo: "straordinaria" });
+  assert.deepEqual(db.chiamate.map((c) => c.nome), ["righe_settimana", "conteggi_famiglie", "scrivi_stanza_straordinaria"]);
+  assert.equal(db.chiamate[0].argomenti.apre, LUNEDI_DOPO.toISOString());
+  const dati = db.chiamate[2].argomenti.dati;
+  assert.equal(dati.apre_il, LUNEDI.toISOString());
+  assert.equal(dati.chiude_il, oraDiRoma(2026, 11, 15, 21).toISOString());
+  assert.ok(dati.stanze.length >= 1);
+  assert.equal(esito.esito, "scritto");
+  assert.equal(esito.membri, dati.stanze.reduce((s, x) => s + x.membri.length, 0));
+});
+
+test("straordinaria: mai fuori dalla settimana aperta né con meno di 3 giorni alla chiusura", async () => {
+  for (const adesso of [ALLE_0_35, oraDiRoma(2026, 11, 15, 21, 0), oraDiRoma(2026, 11, 12, 21, 1)]) {
+    const db = databaseFinto();
+    const esito = await eseguiLunedi({ rpc: db.rpc, adesso, accessoApp: "tester", modo: "straordinaria" });
+    assert.equal(esito.esito, "fuori_orario", adesso.toISOString());
+    assert.equal(db.chiamate.length, 0);
+  }
+  const db = databaseFinto();
+  assert.equal((await eseguiLunedi({ rpc: db.rpc, adesso: oraDiRoma(2026, 11, 12, 20, 59), accessoApp: "tester", modo: "straordinaria" })).esito, "scritto");
+});
+
+test("straordinaria: spenta con ACCESSO_APP «no»; in prova solo numeri; una seconda volta «già fatta»", async () => {
+  const spento = databaseFinto();
+  assert.equal((await eseguiLunedi({ rpc: spento.rpc, adesso: MERCOLEDI, accessoApp: "no", modo: "straordinaria" })).esito, "spento");
+  assert.equal(spento.chiamate.length, 0);
+  const prova = databaseFinto();
+  const p = await eseguiLunedi({ rpc: prova.rpc, adesso: MERCOLEDI, accessoApp: "tester", modo: "straordinaria_prova" });
+  assert.equal(p.esito, "prova");
+  assert.ok(p.stanze >= 1);
+  assert.ok(!prova.chiamate.some((c) => c.nome.startsWith("scrivi") || c.nome === "pulisci_stanze_chiuse"));
+  const fatta = databaseFinto({ giaFatta: true });
+  assert.equal((await eseguiLunedi({ rpc: fatta.rpc, adesso: MERCOLEDI, accessoApp: "tester", modo: "straordinaria" })).esito, "gia_fatta");
+});
+
+test("il modo viene solo da MODO, e la straordinaria solo se scritta per intero", async () => {
+  const { modoDa } = await import("../scripts/lavoro_lunedi.mjs");
+  assert.equal(modoDa("prova"), "prova");
+  assert.equal(modoDa("straordinaria"), "straordinaria");
+  assert.equal(modoDa("straordinaria_prova"), "straordinaria_prova");
+  assert.equal(modoDa(""), "automatico");
+  assert.equal(modoDa("Straordinaria"), "automatico");
 });

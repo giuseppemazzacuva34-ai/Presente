@@ -3,6 +3,9 @@
 # - Parte domenica alle 22:35 e alle 23:35 UTC: una delle due è sempre alle 00:35 di Roma (estate e inverno); lunedì alle
 #   6:05 UTC una riserva, se GitHub salta una partenza. Le partenze dopo la prima trovano le stanze già scritte.
 # - A mano da Actions → «Stanze» → Run workflow: «prova» calcola e scrive nel log solo i numeri, senza toccare nulla.
+# - «straordinaria_prova» / «straordinaria»: stanza straordinaria del test interno (D158 A). SOLO dopo la decisione di
+#   Giuseppe in plancia: a settimana aperta (fino a giovedì alle 21), con chi ha confermato per il lunedì dopo; gratis e
+#   fuori dal conto delle stanze. Prima «straordinaria_prova» (solo numeri), poi «straordinaria» (scrive, una volta sola).
 # - Spento finché ACCESSO_APP in wrangler.jsonc non vale «si» o «tester». Una seconda esecuzione nella stessa settimana non scrive nulla.
 # I segreti si leggono solo qui e non vengono mai stampati; nel log solo numeri (mai id, nomi o province).
 name: Stanze
@@ -15,11 +18,11 @@ on:
   workflow_dispatch:
     inputs:
       modo:
-        description: "prova = solo numeri, nessuna scrittura; automatico = scrive (solo lunedì 00:00–8:59 di Roma)"
+        description: "prova = solo numeri; automatico = scrive (solo lunedì 00:00–8:59 di Roma); straordinaria = D158 A (solo dopo la decisione)"
         required: true
         default: prova
         type: choice
-        options: [prova, automatico]
+        options: [prova, automatico, straordinaria_prova, straordinaria]
 
 permissions:
   contents: read
