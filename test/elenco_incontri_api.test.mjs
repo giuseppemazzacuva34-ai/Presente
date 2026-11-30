@@ -47,8 +47,8 @@ test("elenco: solo i sei campi previsti; righe di forma sbagliata si scartano", 
   ]);
   const corpo = await (await incontroApi(leggi(), ENV, s.f)).json();
   assert.deepEqual(corpo, { ok: true, incontri: [
-    { porta: PORTA, nome: "Bruno", stato: "da_fissare", scadenza: SCADE, orario: null, esito: null },
-    { porta: PORTA2, nome: "Carlo", stato: "concluso", scadenza: SCADE, orario: SCADE, esito: "avvenuto" },
+    { porta: PORTA, nome: "Bruno", stato: "da_fissare", scadenza: SCADE, orario: null, esito: null, luogo: null },
+    { porta: PORTA2, nome: "Carlo", stato: "concluso", scadenza: SCADE, orario: SCADE, esito: "avvenuto", luogo: null },
   ] });
 });
 
@@ -70,4 +70,15 @@ test("elenco: spento finché ACCESSO_APP non vale «si»", async () => {
   const s = supabaseFinto([]);
   assert.equal((await incontroApi(leggi(), { ...ENV, ACCESSO_APP: "no" }, s.f)).status, 404);
   assert.equal(s.viste.length, 0);
+});
+
+// D157 A (30/11): la riga del promemoria nella home ha bisogno del luogo, solo per l'incontro confermato.
+test("D157 A: elenco con il luogo solo per l'incontro confermato; luogo troppo lungo o di altri stati → null", async () => {
+  const s = supabaseFinto([
+    { porta: PORTA, nome: "Bruno", stato: "confermato", scadenza: SCADE, orario: SCADE, esito: null, luogo: "Caffè Prova" },
+    { porta: PORTA2, nome: "Carlo", stato: "proposto", scadenza: SCADE, orario: SCADE, esito: null, luogo: "Bar Prova" },
+    { porta: PORTA2, nome: "Dario", stato: "confermato", scadenza: SCADE, orario: SCADE, esito: null, luogo: "x".repeat(200) },
+  ]);
+  const corpo = await (await incontroApi(leggi(), ENV, s.f)).json();
+  assert.deepEqual(corpo.incontri.map((x) => x.luogo), ["Caffè Prova", null, null]);
 });
