@@ -96,7 +96,7 @@ jobs:
           sql="select timestamp, event_message from edge_logs where event_message like '%/rpc/email_invitata%' or event_message like '%/rpc/stato_invito_tester%' order by timestamp desc limit 20"
           curl -sS --max-time 30 -G -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
             --data-urlencode "sql=$sql" --data-urlencode "iso_timestamp_start=$inizio" --data-urlencode "iso_timestamp_end=$fine" \
-            "https://api.supabase.com/v1/projects/${SUPABASE_PROJECT_REF// /}/analytics/endpoints/logs.all" 2>/dev/null \
+            "https://api.supabase.com/v1/projects/${SUPABASE_PROJECT_REF// /}/analytics/endpoints/logs" 2>/dev/null \
           | python3 -c 'import json,sys,datetime
           try: d = json.load(sys.stdin)
           except Exception: print("Log di Supabase: non leggibili"); sys.exit()

@@ -170,7 +170,7 @@ jobs:
             sql="select timestamp, event_message from auth_logs order by timestamp desc limit 100"
             log=$(curl -sS --max-time 30 -G -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
               --data-urlencode "sql=$sql" --data-urlencode "iso_timestamp_start=$inizio" --data-urlencode "iso_timestamp_end=$fine" \
-              "https://api.supabase.com/v1/projects/$REF/analytics/endpoints/logs.all" 2>/dev/null || echo '{}')
+              "https://api.supabase.com/v1/projects/$REF/analytics/endpoints/logs" 2>/dev/null || echo '{}')
             printf '%s' "$log" | python3 -c 'import json,sys,re
           try: righe = json.load(sys.stdin).get("result") or []
           except Exception: righe = None
