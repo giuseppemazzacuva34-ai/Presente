@@ -20,6 +20,10 @@
 //   POST /app/api/pannello/buca { id, esito }                   → { ok: true, esito } | { ok: false, motivo }
 //        (esito «accolta» o «respinta»; motivi in più: non_ancora = finestra del check-in non finita, in_attesa_d156;
 //        crediti mossi dal database: decidi_contestazione_buca, D156 A)
+//   GET  /app/api/pannello/controlli_foto                       → { ok: true, controlli: [{ persona, nome, scade_il, tua }] }
+//        (#6 «Foto non sue»: chi è in controllo; mai chi ha risposto «No» né quale incontro)
+//   POST /app/api/pannello/verifica_foto { id: persona }        → { ok: true } | { ok: false, motivo }
+//        (motivi: nessun_controllo, propria, non_moderatore; lo controlla verifica_foto() nel database)
 //
 // Chi decide lo dicono SOLO il token di Supabase e la tabella «moderatori» (in beta Giuseppe): un campo nel corpo
 // non conta. Le regole stanno nel database (migrazioni 20261116094039 e 20261116144014): qui solo accesso, forma
@@ -147,6 +151,22 @@ function soloBuche(d) {
   return fuori;
 }
 
+// #6 «Foto non sue»: chi è in controllo. Passa solo questa forma (mai chi ha risposto «No» né l'incontro); altro → null.
+const RISPOSTE_VERIFICA_FOTO = new Set(["verificata", "nessun_controllo", "propria", "non_moderatore"]);
+function soloControlliFoto(d) {
+  if (!Array.isArray(d) || d.length > 200) return null;
+  const fuori = [];
+  for (const riga of d) {
+    if (!riga || typeof riga !== "object") return null;
+    const { persona, nome, scade_il, tua } = riga;
+    if (typeof persona !== "string" || !UUID.test(persona)) return null;
+    if (!(nome === null || (typeof nome === "string" && nome.length <= 40))) return null;
+    if (!soloData(scade_il) || typeof tua !== "boolean") return null;
+    fuori.push({ persona, nome, scade_il, tua });
+  }
+  return fuori;
+}
+
 function operazioniVere(env, f) {
   const s = server(env);
   return {
@@ -227,6 +247,15 @@ function operazioniVere(env, f) {
       const r = s && (await rpc(s, "decidi_contestazione_buca", { p_id: contestazione, p_decisore: moderatore, p_accolta: accolta }, f));
       return r && r.stato === 200 && RISPOSTE_BUCA.has(r.dati) ? r.dati : null;
     },
+    controlliFoto: async (id) => {
+      const r = s && (await rpc(s, "controlli_foto_da_verificare", { p_moderatore: id }, f));
+      return r && r.stato === 200 ? soloControlliFoto(r.dati) : null;
+    },
+    // Solo moderatori, mai su sé stessi, solo chi è in controllo: lo controlla verifica_foto() nel database.
+    verificaFoto: async ({ moderatore, persona }) => {
+      const r = s && (await rpc(s, "verifica_foto", { p_moderatore: moderatore, p_persona: persona }, f));
+      return r && r.stato === 200 && RISPOSTE_VERIFICA_FOTO.has(r.dati) ? r.dati : null;
+    },
   };
 }
 
@@ -235,7 +264,8 @@ export async function pannelloApi(request, env, f = fetch, operazioni = null) {
   if (String(env.ACCESSO_APP || "").trim() !== "si") return risposta(404, { ok: false, motivo: "spento" });
   const metodi = { "/coda": "GET", "/scheda": "POST", "/decidi": "POST", "/ricorsi": "GET", "/ricorso": "POST", "/email": "POST", "/mandata": "POST", "/uscite": "GET",
     "/contestazioni": "GET", "/contestazione": "POST",
-    "/buche": "GET", "/buca": "POST" };
+    "/buche": "GET", "/buca": "POST",
+    "/controlli_foto": "GET", "/verifica_foto": "POST" };
   if (!Object.hasOwn(metodi, percorso)) return risposta(404, { ok: false, motivo: "non_trovato" });
   if (request.method !== metodi[percorso]) return risposta(405, { ok: false, motivo: "metodo" }, { allow: metodi[percorso] });
   if (await troppeRichieste(request, env)) return risposta(429, { ok: false, motivo: "troppe" });
@@ -268,10 +298,20 @@ export async function pannelloApi(request, env, f = fetch, operazioni = null) {
       const buche = op.buche ? await op.buche(chi.id) : null;
       return Array.isArray(buche) ? risposta(200, { ok: true, buche }) : risposta(503, { ok: false, motivo: "riprova" });
     }
+    if (percorso === "/controlli_foto") {
+      const controlli = op.controlliFoto ? await op.controlliFoto(chi.id) : null;
+      return Array.isArray(controlli) ? risposta(200, { ok: true, controlli }) : risposta(503, { ok: false, motivo: "riprova" });
+    }
     const corpo = await leggiCorpo(request);
     if (corpo.errore) return corpo.errore;
     const id = corpo.dati.id;
     if (typeof id !== "string" || !UUID.test(id)) return risposta(400, { ok: false, motivo: "dati" });
+
+    if (percorso === "/verifica_foto") {
+      const r = op.verificaFoto ? await op.verificaFoto({ moderatore: chi.id, persona: id }) : null;
+      if (!r) return risposta(503, { ok: false, motivo: "riprova" });
+      return risposta(200, r === "verificata" ? { ok: true } : { ok: false, motivo: r });
+    }
 
     if (percorso === "/contestazione") {
       const { esito } = corpo.dati;
