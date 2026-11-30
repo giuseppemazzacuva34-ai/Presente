@@ -1,0 +1,65 @@
+# Prova percorso (solo a mano, da Actions → «Prova percorso» → Run workflow). Costo zero.
+# Rifà in produzione il percorso di un tester del test interno (#8) senza dati personali e senza lasciare tracce:
+# 1. scripts/prova_percorso.mjs: app, config, accesso (fuori elenco e invito inesistente con un indirizzo .invalid),
+#    API senza token. Nessuna email parte, nessun account nasce.
+# 2. Quanti codici d'invito sono stati creati, usati, scaduti (solo numeri).
+# 3. Le stanze di lunedì: il lavoro del lunedì in modo «prova» (solo numeri, nessuna scrittura).
+# I segreti si leggono solo qui e non vengono mai stampati; nel log solo numeri ed esiti.
+name: Prova percorso
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prova-percorso
+  cancel-in-progress: false
+
+jobs:
+  percorso:
+    name: Percorso del tester
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Percorso in produzione (senza dati personali)
+        run: node scripts/prova_percorso.mjs https://presenteincontri.app
+
+      - name: Codici d'invito (solo numeri)
+        if: always()
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set +x
+          node --input-type=module -e '
+            const url = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+            const k = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+            const r = await fetch(url + "/rest/v1/rpc/conteggio_inviti_tester", { method: "POST",
+              headers: { apikey: k, authorization: "Bearer " + k, "content-type": "application/json" }, body: "{}",
+              signal: AbortSignal.timeout(20000) }).catch(() => null);
+            if (!r || !r.ok) { console.log("conteggio_inviti_tester: risposta " + (r ? r.status : "rete")); process.exit(1); }
+            const d = (await r.json())[0] || {};
+            const riga = `creati=${Number(d.creati) || 0} usati=${Number(d.usati) || 0} scaduti=${Number(d.scaduti) || 0}`;
+            console.log("Codici d\x27invito: " + riga);
+            const { appendFileSync } = await import("node:fs");
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n### Codici d\x27invito\n\n" + riga + "\n");
+          '
+
+      - name: Stanze di lunedì (prova, solo numeri)
+        if: always()
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MODO: prova
+        run: |
+          esito=$(node scripts/lavoro_lunedi.mjs)
+          echo "$esito"
+          printf '\n### Stanze (prova)\n\n`%s`\n' "$esito" >> "$GITHUB_STEP_SUMMARY"
