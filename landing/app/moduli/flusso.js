@@ -1307,6 +1307,12 @@ const SCHERMATE = {
             if (confirm("Vuoi davvero eliminare il tuo account? Cancelliamo subito email, voce, foto, questionario e filtri.")) eliminaAccount();
           } }, "Elimina il mio account")]
         : archivio ? [] : [h("button", { classe: "bottone-secondario", type: "button", onclick: () => location.reload() }, "Ricomincia l'anteprima")];
+    // D149 (foto di Giuseppe del 30/11): con il profilo (schermata 23) la home prima della stanza non ha più la scheda
+    // vecchia né i link: provincia, fascia, chiamate, «Sono in difficoltà» e Aiuto stanno nel profilo. Restano solo i
+    // blocchi che compaiono quando c'è qualcosa da dire (esiti, sanzioni, incontri, valutazioni).
+    const restoPrima = [bloccoEsiti(), bloccoSanzioni(), bloccoVostriIncontri(), bloccoRiepilogoMio(),
+        cambio.avviso ? h("p", { classe: "nota", role: "status" }, cambio.avviso) : null];
+    if (prima && schermoProfilo) return homePrimaDellaStanza([vistaCerchioHome(h, stato.miPresento), ...zona], restoPrima);
     // Schermata 16: settimana, cerchio e «Ci sarò lunedì» in fondo alla prima schermata; il resto sotto.
     if (prima) return homePrimaDellaStanza([vistaCerchioHome(h, stato.miPresento), ...zona], [...resto, h("div", { classe: "azioni" }, azioniFondo)]);
     // Design v4 (#349, schermate 16 e 35): in cima la settimana, mai «profilo pronto».
@@ -2105,6 +2111,12 @@ function schermoIlProfilo() {
       if (confirm("Vuoi davvero eliminare il tuo account? Cancelliamo subito email, voce, foto, questionario e filtri.")) eliminaAccount();
     },
     esci: accesso ? esciDalProfilo : null,
+    // D149 (30/11): voci tolte dalla home prima della stanza.
+    provincia: archivio ? () => { schermoProfilo.chiudi(); cambio.daProfilo = true; cambio.avviso = ""; vai(4); } : null,
+    disponibilita: archivio ? () => { schermoProfilo.chiudi(); apriDisponibilita(); } : null,
+    chiamate: storicoChiamate ? () => { schermoProfilo.chiudi(); apriStorico(); } : null,
+    difficolta: () => { schermoProfilo.chiudi(); apriDifficolta(); },
+    aiuto: supporto ? () => { schermoProfilo.chiudi(); apriAiuto(); } : null,
     torna: () => schermoProfilo.chiudi(), errore: salvataggio.errore });
 }
 // «Esci» del profilo (richiesta di Giuseppe del 26/11): chiude la sessione e riporta al Benvenuto (01). Nessuna conferma.

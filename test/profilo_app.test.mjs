@@ -120,3 +120,23 @@ test("stile: le regole della schermata 23 stanno in fondo ad app.css, con i valo
   assert.match(css, /\.app \.profilo \.voce-profilo \{[^}]*min-height: 44px/); // area da toccare (WCAG 2.5.8)
   assert.match(css, /\.app \.profilo \.link\.rosso \{[^}]*color: #F05A43/);
 });
+
+// D149 (foto di Giuseppe del 30/11): le voci che stavano sotto la home (provincia, quando ricevere chiamate, le tue
+// chiamate, «Sono in difficoltà», Aiuto) ora sono righe del profilo, con la stessa forma delle altre.
+test("profilo: righe in più per provincia, chiamate, difficoltà e aiuto, solo se c'è l'azione", async () => {
+  const { vistaProfilo, statoProfilo, TESTI_PROFILO } = await import("../landing/app/moduli/profilo.js");
+  const hh = (tag, a = {}, ...figli) => ({ tag, a: a || {}, f: figli.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false) });
+  const testiDi = (n) => (typeof n === "string" ? [n] : n && n.f ? n.f.flatMap(testiDi) : []);
+  const fatti = [];
+  const az = (k) => () => fatti.push(k);
+  const s = statoProfilo({ nome: "Ada", eta: 30, citta: "Milano" });
+  const v = vistaProfilo(hh, s, { torna: az("torna"), provincia: az("provincia"), disponibilita: az("disponibilita"), chiamate: az("chiamate"),
+    difficolta: az("difficolta"), aiuto: az("aiuto") });
+  const t = testiDi(v);
+  for (const voce of [TESTI_PROFILO.provincia, TESTI_PROFILO.disponibilita, TESTI_PROFILO.chiamate, TESTI_PROFILO.difficolta, TESTI_PROFILO.aiuto]) assert.ok(t.includes(voce), voce);
+  assert.equal(TESTI_PROFILO.provincia, "Cambia provincia");
+  assert.equal(TESTI_PROFILO.difficolta, "Sono in difficoltà");
+  const senza = testiDi(vistaProfilo(hh, s, { torna: az("torna") }));
+  assert.equal(senza.includes(TESTI_PROFILO.provincia), false);
+  assert.equal(senza.includes(TESTI_PROFILO.difficolta), false);
+});

@@ -55,6 +55,8 @@ test("confermata: il testo del server annunciato e «Ci ripenso», niente pulsan
   const bottoni = trova(v, (n) => n.tag === "button");
   assert.equal(bottoni.length, 1);
   assert.deepEqual(testi(bottoni[0]), ["Ci ripenso"]);
+  // D149 (foto di Giuseppe del 30/11): anche confermata la prima schermata finisce con un pulsante 3D, non un link.
+  assert.equal(bottoni[0].a.classe, "bottone-secondario");
   bottoni[0].a.onclick();
   assert.equal(ripensato, 1);
   assert.equal(testi(v).includes(TESTI_SETTIMANA.ciSaro), false);
@@ -86,4 +88,34 @@ test("stili: la prima schermata della home riempie lo schermo e il pulsante sta 
 test("il service worker cambia versione (nuova home)", () => {
   const sw = readFileSync(new URL("../landing/app/sw.js", import.meta.url), "utf8");
   assert.ok(!sw.includes('"presente-app-78"'), "versione della cache aumentata");
+});
+
+// Foto dall'iPhone di Giuseppe (30/11): la frase «Ci sei…» finiva sopra il riquadro della zona, perché il piede
+// .azioni è «sticky» e la prima schermata era più lunga dello schermo. Nella home il piede resta al suo posto.
+test("stili: il piede della home non resta appiccicato sopra il resto (niente testi sovrapposti)", () => {
+  const css = readFileSync(new URL("../landing/app/app.css", import.meta.url), "utf8");
+  assert.match(css, /#app \.home-prima > \.azioni-home\s*\{[^}]*position:\s*static/);
+  assert.match(css, /#app \.azioni-home > \.bottone-secondario\s*\{[^}]*width:\s*100%/);
+});
+
+// D149, schermata 16 (foto del 30/11): prima della stanza la home non ha più la scheda vecchia (nome ed età, zona,
+// «Cambia provincia», «Quando posso ricevere chiamate», lettore della voce, link e nota). Quelle voci stanno nel
+// profilo (schermata 23), che si apre dal cerchio in alto a destra.
+test("flusso: prima della stanza, con il profilo, la parte sotto ha solo i blocchi che servono", () => {
+  const flusso = readFileSync(new URL("../landing/app/moduli/flusso.js", import.meta.url), "utf8");
+  assert.match(flusso, /if \(prima && schermoProfilo\) return homePrimaDellaStanza\(\[vistaCerchioHome\(h, stato\.miPresento\), \.\.\.zona\], restoPrima\);/);
+  const corpo = flusso.slice(flusso.indexOf("const restoPrima = ["), flusso.indexOf("];", flusso.indexOf("const restoPrima = [")));
+  for (const via of ["riepilogo", "Cambia provincia", "apriDifficolta", "apriStorico", "apriAiuto", "Il tuo profilo è salvato", "bloccoTuaStanza"])
+    assert.equal(corpo.includes(via), false, via);
+  for (const resta of ["bloccoEsiti()", "bloccoSanzioni()", "bloccoVostriIncontri()", "bloccoRiepilogoMio()"]) assert.ok(corpo.includes(resta), resta);
+});
+
+test("flusso: il profilo riceve le voci tolte dalla home (provincia, chiamate, difficoltà, aiuto)", () => {
+  const flusso = readFileSync(new URL("../landing/app/moduli/flusso.js", import.meta.url), "utf8");
+  const corpo = flusso.slice(flusso.indexOf("function schermoIlProfilo("), flusso.indexOf("async function esciDalProfilo("));
+  for (const voce of ["provincia: archivio ?", "disponibilita: archivio ?", "chiamate: storicoChiamate ?", "difficolta:", "aiuto: supporto ?"])
+    assert.ok(corpo.includes(voce), voce);
+  // Ogni voce chiude prima il profilo, altrimenti il profilo aperto resterebbe sopra la schermata nuova.
+  for (const apri of ["apriDisponibilita()", "apriStorico()", "apriDifficolta()", "apriAiuto()"])
+    assert.match(corpo, new RegExp("schermoProfilo\\.chiudi\\(\\); " + apri.replace(/[()]/g, "\\$&")), apri);
 });
