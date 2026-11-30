@@ -53,6 +53,36 @@ jobs:
             appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n### Codici d\x27invito\n\n" + riga + "\n");
           '
 
+      - name: Funzioni dell'accesso nel database (solo codici di risposta)
+        if: always()
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set +x
+          # Le stesse due domande che il Worker fa nei passi «fuori_elenco» e «invito_inesistente», con l'indirizzo
+          # .invalid e un'impronta che non esiste. Nel log solo codice HTTP, codice d'errore di PostgREST e millisecondi.
+          node --input-type=module -e '
+            const url = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+            const k = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+            const prove = [["email_invitata", { p_email: "prova-percorso@presente.invalid" }], ["stato_invito_tester", { p_impronta: "0".repeat(64) }]];
+            let righe = "";
+            for (const [nome, arg] of prove) {
+              const t = Date.now();
+              const r = await fetch(url + "/rest/v1/rpc/" + nome, { method: "POST",
+                headers: { apikey: k, authorization: "Bearer " + k, "content-type": "application/json" }, body: JSON.stringify(arg),
+                signal: AbortSignal.timeout(20000) }).catch(() => null);
+              let codice = "-";
+              let valore = "-";
+              if (r) { const d = await r.json().catch(() => null); codice = (d && d.code) || "-"; if (r.ok) valore = JSON.stringify(d).slice(0, 20); }
+              const riga = `${nome}: http=${r ? r.status : "rete"} codice=${codice} valore=${valore} ms=${Date.now() - t}`;
+              console.log(riga);
+              righe += "- " + riga + "\n";
+            }
+            const { appendFileSync } = await import("node:fs");
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n### Funzioni dell\x27accesso\n\n" + righe);
+          '
+
       - name: Stanze di lunedì (prova, solo numeri)
         if: always()
         env:
