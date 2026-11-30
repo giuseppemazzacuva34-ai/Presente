@@ -2,8 +2,10 @@
 // «sviluppatore-b».
 // Legge GET /app/api/incontro?elenco=1 (worker/incontro_api.js → miei_incontri, passi 3k-3l): chi chiede lo dice solo
 // il token. Arrivano solo { porta, nome, stato, scadenza, orario, esito }: qui diventano righe brevi con il pulsante che
-// apre «Il vostro incontro» (incontro.js). Mai luoghi, email o numeri. Niente salvataggi locali, niente log.
+// apre «Il vostro incontro» (incontro.js). Mai email o numeri; il luogo solo dell'incontro confermato, per il promemoria (D157 A). Niente salvataggi locali, niente log.
 // Il modulo non tocca la pagina: la home lo disegna con vistaVostriIncontri.
+
+import { promemoriaDovuto } from "./promemoria_incontro.js"; // D157 A: la riga del promemoria (#6 spec v1, passo 5)
 
 const PERCORSO = "/app/api/incontro?elenco=1";
 const IN_CORSO = ["confermato", "proposto", "da_fissare"]; // ordine nella home: prima quello già fissato
@@ -57,6 +59,15 @@ export function righeVostriIncontri(incontri) {
     });
 }
 
+// D157 A (Giuseppe, 30/11): per la riga del promemoria servono nome, orario e luogo; solo degli incontri confermati
+// (il Worker manda il luogo solo per quelli). Restano in memoria, come le righe.
+export function datiPromemoria(incontri) {
+  if (!Array.isArray(incontri)) return [];
+  return incontri.filter((x) => x && typeof x === "object" && x.stato === "confermato" && !x.esito
+    && typeof x.nome === "string" && typeof x.orario === "string" && typeof x.luogo === "string")
+    .map((x) => ({ nome: x.nome, orario: x.orario, luogo: x.luogo }));
+}
+
 export function creaVostriIncontri({ token, fetch: f = globalThis.fetch }) {
   return {
     // { ok: true, righe } oppure { ok: false, motivo: "accesso" | "rete" | "lettura" }.
@@ -74,15 +85,18 @@ export function creaVostriIncontri({ token, fetch: f = globalThis.fetch }) {
       let corpo;
       try { corpo = await r.json(); } catch { return { ok: false, motivo: "lettura" }; }
       if (!corpo || corpo.ok !== true) return { ok: false, motivo: "lettura" };
-      return { ok: true, righe: righeVostriIncontri(corpo.incontri) };
+      return { ok: true, righe: righeVostriIncontri(corpo.incontri), promemoria: datiPromemoria(corpo.incontri) };
     },
   };
 }
 
 // Il riquadro della home; h è la funzione della pagina che crea gli elementi. Nessuna riga → niente riquadro.
-export function vistaVostriIncontri(h, righe, { apri }) {
+// D157 A: se adesso tocca un promemoria (il giorno prima dalle 18 o nelle 2 ore prima), una riga in cima al riquadro.
+export function vistaVostriIncontri(h, righe, { apri, promemoria = [], adesso = new Date() }) {
   if (!Array.isArray(righe) || !righe.length) return null;
+  const dovuto = (Array.isArray(promemoria) ? promemoria : []).map((p) => promemoriaDovuto(p, adesso)).find(Boolean);
   return h("div", { classe: "riepilogo", role: "region", "aria-label": T.titolo },
+    dovuto ? h("p", { classe: "nota", role: "status" }, h("strong", {}, dovuto.testo)) : null,
     h("h2", {}, T.titolo),
     h("ul", { classe: "compagni" }, righe.map((r) => h("li", {},
       h("strong", {}, r.titolo),
