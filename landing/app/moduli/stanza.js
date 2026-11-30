@@ -32,6 +32,11 @@ export function creaStanza({ supabaseUrl, supabaseAnonKey, token, fetch: f = glo
     }
     if (r.status === 401) return { ok: false, motivo: "accesso" };
     if (r.status === 409) return { ok: false, motivo: "doppia" };
+    // #6 «Foto non sue»: chi è in controllo non può confermare (il database rifiuta con «controllo_foto»).
+    if (r.status === 400) {
+      const e = await r.json().catch(() => null);
+      return { ok: false, motivo: e && e.message === "controllo_foto" ? "controllo_foto" : "salvataggio" };
+    }
     if (!r.ok) return { ok: false, motivo: "salvataggio" };
     try {
       const righe = await r.json();
