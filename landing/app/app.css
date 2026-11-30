@@ -776,6 +776,10 @@ body:has(.chiamata.in-corso) { background: transparent; }
 #app .azioni-home { display: flex; flex-direction: column; align-items: stretch; gap: 10px; text-align: center; }
 #app .azioni-home > .bottone { width: 100%; margin: 0; }
 #app .azioni-home > .nota { margin: 0; }
+/* Foto di Giuseppe del 30/11: il piede «sticky» di .azioni finiva sopra il riquadro della zona. Nella home sta al suo
+   posto in fondo alla prima schermata (che è già alta quanto lo schermo). «Ci ripenso» è un pulsante 3D largo. */
+#app .home-prima > .azioni-home { position: static; background: none; }
+#app .azioni-home > .bottone-secondario { width: 100%; margin: 0; }
 .app .home-dopo { padding-top: 24px; }
 
 /* ===== Linea A (#349, D149): la stanza, schermata 19 (prototipo #n14), passo 1: le schede delle persone ===== */

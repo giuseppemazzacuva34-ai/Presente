@@ -121,7 +121,7 @@ export function vistaIngressoHome(h, { conferma = null, inCorso = false, letto =
   return h("div", { classe: "azioni azioni-home" },
     conferma
       ? [h("p", { role: "status", id: "conferma-stanza" }, conferma),
-        h("button", { classe: "link", type: "button", disabled: inCorso, onclick: ripensa }, TESTI_SETTIMANA.ripenso)]
+        h("button", { classe: "bottone-secondario", type: "button", disabled: inCorso, onclick: ripensa }, TESTI_SETTIMANA.ripenso)]
       : [h("button", { classe: "bottone", type: "button", disabled: inCorso || !letto, onclick: entra }, TESTI_SETTIMANA.ciSaro),
         h("p", { classe: "nota" }, TESTI_SETTIMANA.costo)],
     inCorso ? h("p", { classe: "nota", role: "status" }, TESTI_SETTIMANA.attimo) : null,

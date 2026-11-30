@@ -17,6 +17,12 @@ export const TESTI_PROFILO = Object.freeze({
   preferenze: "Chi cerchi",
   notifiche: "Notifiche",
   privacy: "Privacy",
+  // D149 (foto di Giuseppe del 30/11): voci che prima stavano sotto la home, ora solo qui.
+  provincia: "Cambia provincia",
+  disponibilita: "Quando posso ricevere chiamate",
+  chiamate: "Le tue chiamate",
+  difficolta: "Sono in difficoltà",
+  aiuto: "Aiuto",
   // Richiesta di Giuseppe del 26/11: uscire dall'account e rientrare. Sta sopra «Elimina il mio account».
   esci: "Esci",
   elimina: "Elimina il mio account",
@@ -73,7 +79,8 @@ const riga = (h, testo, azione) => (typeof azione === "function"
 
 // s = statoProfilo(...). Azioni: risposte, regali, foto, preferenze (chi cerchi), notifiche, privacy, esci, elimina, torna, ricarica (apre la schermata 13);
 // onda = l'onda grande del flusso.
-export function vistaProfilo(h, s, { risposte, regali, foto, preferenze, notifiche = null, privacy = null, esci = null, elimina, torna, ricarica = null, onda = null, errore = null } = {}) {
+export function vistaProfilo(h, s, { risposte, regali, foto, preferenze, notifiche = null, privacy = null, esci = null, elimina, torna, ricarica = null, onda = null, errore = null,
+  provincia = null, disponibilita = null, chiamate = null, difficolta = null, aiuto = null } = {}) {
   return h("section", { classe: "schermata profilo", "aria-labelledby": "profilo-titolo" },
     h("div", { classe: "corpo" },
       h("h2", { id: "profilo-titolo" }, s.titolo, s.citta ? [h("br"), h("em", {}, s.citta)] : null),
@@ -89,6 +96,11 @@ export function vistaProfilo(h, s, { risposte, regali, foto, preferenze, notific
       riga(h, T.preferenze, preferenze),
       riga(h, T.notifiche, notifiche),
       riga(h, T.privacy, privacy),
+      riga(h, T.provincia, provincia),
+      riga(h, T.disponibilita, disponibilita),
+      riga(h, T.chiamate, chiamate),
+      riga(h, T.difficolta, difficolta),
+      riga(h, T.aiuto, aiuto),
       typeof errore === "string" && errore ? h("p", { classe: "errore", role: "alert" }, errore) : null,
       typeof esci === "function" ? h("button", { classe: "bottone-secondario", type: "button", onclick: esci }, T.esci) : null,
       typeof elimina === "function" ? h("button", { classe: "link rosso", type: "button", onclick: elimina }, T.elimina) : null),
