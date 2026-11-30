@@ -53,6 +53,60 @@ jobs:
             appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n### Codici d\x27invito\n\n" + riga + "\n");
           '
 
+      - name: Funzioni dell'accesso nel database (solo codici di risposta)
+        if: always()
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set +x
+          # Le stesse due domande che il Worker fa nei passi «fuori_elenco» e «invito_inesistente», con l'indirizzo
+          # .invalid e un'impronta che non esiste. Nel log solo codice HTTP, codice d'errore di PostgREST e millisecondi.
+          node --input-type=module -e '
+            const url = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+            const k = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+            const prove = [["email_invitata", { p_email: "prova-percorso@presente.invalid" }], ["stato_invito_tester", { p_impronta: "0".repeat(64) }]];
+            let righe = "";
+            for (const [nome, arg] of prove) {
+              const t = Date.now();
+              const r = await fetch(url + "/rest/v1/rpc/" + nome, { method: "POST",
+                headers: { apikey: k, authorization: "Bearer " + k, "content-type": "application/json" }, body: JSON.stringify(arg),
+                signal: AbortSignal.timeout(20000) }).catch(() => null);
+              let codice = "-";
+              let valore = "-";
+              if (r) { const d = await r.json().catch(() => null); codice = (d && d.code) || "-"; if (r.ok) valore = JSON.stringify(d).slice(0, 20); }
+              const riga = `${nome}: http=${r ? r.status : "rete"} codice=${codice} valore=${valore} ms=${Date.now() - t}`;
+              console.log(riga);
+              righe += "- " + riga + "\n";
+            }
+            const { appendFileSync } = await import("node:fs");
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n### Funzioni dell\x27accesso\n\n" + righe);
+          '
+
+      - name: Chiamate alle funzioni dell'accesso nei log di Supabase (ultima ora, solo stato)
+        if: always()
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set +x
+          # Chi chiama (Worker o questa Action) si capisce dall'ora: la prova del Worker parte qualche secondo prima.
+          # Nel log solo ora, metodo, funzione e codice di risposta: mai intestazioni, corpi o indirizzi.
+          fine=$(date -u +%Y-%m-%dT%H:%M:%SZ); inizio=$(date -u -d '-1 hours' +%Y-%m-%dT%H:%M:%SZ)
+          sql="select timestamp, log_attributes['request.method'] as metodo, log_attributes['response.status_code'] as stato, log_attributes['request.path'] as percorso from logs where source = 'edge_logs' and (event_message like '%/rpc/email_invitata%' or event_message like '%/rpc/stato_invito_tester%') order by timestamp desc limit 20"
+          curl -sS --max-time 30 -G -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --data-urlencode "sql=$sql" --data-urlencode "iso_timestamp_start=$inizio" --data-urlencode "iso_timestamp_end=$fine" \
+            "https://api.supabase.com/v1/projects/${SUPABASE_PROJECT_REF// /}/analytics/endpoints/logs" 2>/dev/null \
+          | python3 -c 'import json,sys,datetime
+          try: d = json.load(sys.stdin)
+          except Exception: print("Log di Supabase: non leggibili"); sys.exit()
+          righe = d.get("result")
+          if righe is None: print("Log di Supabase: nessun risultato", str(d.get("message", ""))[:200], str(d.get("error", ""))[:200]); sys.exit()
+          if not righe: print("Log di Supabase: nessuna chiamata a email_invitata o stato_invito_tester nell ultima ora")
+          for x in righe:
+              funz = str(x.get("percorso", "")).split("/rpc/")[-1].split("?")[0][:30]
+              print("Log Supabase:", str(x.get("timestamp", ""))[11:19], str(x.get("metodo", ""))[:6], str(x.get("stato", ""))[:3], funz)'
+
       - name: Stanze di lunedì (prova, solo numeri)
         if: always()
         env:
