@@ -76,3 +76,25 @@ test("scaricaIcs senza testo o se il browser non ce la fa: false, nessun errore"
   const rotto = { createObjectURL: () => { throw new Error("no"); }, revokeObjectURL: () => {} };
   assert.equal(scaricaIcs("x", { document: { createElement: () => ({}), body: { append() {} } }, URL: rotto, Blob, aspetta: (f) => f() }), false);
 });
+
+// D157 A (decisa da Giuseppe il 30/11): nella beta il promemoria del giorno prima alle 18:00 arriva dal calendario.
+test("D157 A: secondo promemoria il giorno prima alle 18:00 di Roma (ora in UTC), senza nomi", () => {
+  const t = testoIcs({ ...base, nome: "Sara" }, ADESSO); // incontro 3/12 20:30 di Roma → 2/12 18:00 = 17:00Z
+  const r = righe(t);
+  assert.equal(r.filter((x) => x === "BEGIN:VALARM").length, 2);
+  assert.ok(r.includes("TRIGGER;VALUE=DATE-TIME:20261202T170000Z"));
+  assert.ok(r.includes(`DESCRIPTION:${TESTI_CALENDARIO.promemoriaGiornoPrima("20:30")}`));
+  assert.ok(!t.includes("Sara"));
+});
+
+test("D157 A: con l'ora legale le 18:00 di Roma sono le 16:00 UTC", () => {
+  const r = righe(testoIcs({ ...base, orario: "2027-04-10T18:00:00Z" }, ADESSO));
+  assert.ok(r.includes("TRIGGER;VALUE=DATE-TIME:20270409T160000Z"));
+});
+
+test("D157 A: se le 18:00 del giorno prima sono già passate resta solo il promemoria delle 2 ore", () => {
+  const r = righe(testoIcs(base, new Date("2026-12-02T18:30:00Z")));
+  assert.equal(r.filter((x) => x === "BEGIN:VALARM").length, 1);
+  assert.ok(r.includes("TRIGGER:-PT2H"));
+  assert.ok(!r.some((x) => x.startsWith("TRIGGER;VALUE=DATE-TIME")));
+});
