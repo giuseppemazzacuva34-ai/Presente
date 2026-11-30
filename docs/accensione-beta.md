@@ -1,0 +1,62 @@
+# Accensione della beta: da «tester» a «si»
+
+Issue #8 (priorità 3 del 30/11). Lista per il CISO e per Giuseppe di **cosa cambia** quando `ACCESSO_APP` in
+`wrangler.jsonc` passa da `"tester"` (oggi) a `"si"` (beta aperta). Il cambio è una sola riga, passa da ramo, pull
+request e «Verifica» come ogni modifica, e **si fa solo con la decisione di Giuseppe** (apre l'app a persone vere).
+
+skill_usate: presente-contesto-marketing, presente-regole-sviluppo, workers-best-practices, verification-before-completion
+tecnica: verification-before-completion › ogni riga viene dal codice (file citato), non dalla memoria
+
+## Cosa è GIÀ acceso oggi con «tester»
+
+Con `"tester"` l'app funziona tutta, ma solo per chi è nel segreto `EMAIL_TESTER` o è entrato con un link d'invito.
+Dopo il controllo `cancelloTester` (`worker/app.js`) ogni API vede l'accesso come con `"si"`: profilo, questionario,
+voce, foto, stanze, chiamate, chiavi, porte, svelamento, incontro, crediti e regali, Filo, supporto, segnalazioni,
+pannello di chi decide.
+
+Girano già anche i lavori programmati (valgono con «si» e con «tester»):
+
+| Lavoro | Dove | Quando |
+|---|---|---|
+| Stanze del lunedì | `.github/workflows/stanze.yml` → `scripts/lavoro_lunedi.mjs` | lunedì 00:35 di Roma (+ riserva 7:05) |
+| Sera delle porte | `worker/sera_porte.js` | domenica alle 21:00 di Roma |
+| Incontri finiti e buca | `worker/incontri_finiti.js` | ogni ora |
+| Pulizia bozze del supporto, testi di «Lascia la stanza», vocali del Filo | `worker/bozze_supporto.js`, `worker/uscite_pulizia.js`, `worker/filo_pulizia.js` | ogni ora |
+| Avvisi di sicurezza | `worker/avvisi_sicurezza.js` | ogni minuto, solo con i segreti `BREVO_API_KEY` ed `EMAIL_SICUREZZA` |
+
+## Cosa cambia con «si»
+
+1. **Chiunque può creare un account.** L'app chiede link e codice direttamente a Supabase
+   (`landing/app/moduli/accesso.js`, `create_user: true`) invece di passare dal Worker.
+2. **Sparisce il controllo dei tester** prima delle API (`cancelloTester`): basta un token valido di Supabase
+   (`personaAmmessa` in `worker/accesso_tester.js`).
+3. **`/app/api/accesso` si spegne** (risponde 404 «spento»): i link d'invito e `EMAIL_TESTER` non servono più.
+   Chi è già entrato con un invito rientra normalmente con la sua email.
+4. `/app/config.json` dice `modo: "si"`.
+5. Le anteprime dei rami restano spente (`previews.vars.ACCESSO_APP = "no"`): non toccano mai i dati veri.
+
+## Da fare FUORI dal codice, lo stesso giorno
+
+| Cosa | Chi | Perché |
+|---|---|---|
+| Supabase → Authentication → Sign In / Providers → riaccendere «Allow new users to sign up» | Giuseppe | con «tester» è spento apposta; con «si» se resta spento nessuno nuovo entra. «Verifica segreti» oggi lo segnala come ✅ spente: dopo il cambio va riletto |
+| Limiti di invio email del servizio SMTP collegato a Supabase | Giuseppe (eventuale costo → decisione) | con la beta aperta le email di accesso non sono più solo 20 |
+| Segreti `BREVO_API_KEY` ed `EMAIL_SICUREZZA` presenti | Giuseppe | senza, gli avvisi di sicurezza della #7 restano muti |
+| Revisione del CISO su questa lista | vulnerabilita | requisito già scritto nel README (T15) |
+| Informativa dell'app approvata per il pubblico | cfo → Giuseppe | requisito già scritto nel README (T08) |
+
+## Come controllare prima e dopo
+
+- **Actions → «Prova percorso»** (`.github/workflows/prova-percorso.yml`): rifà in produzione il percorso di un tester
+  senza dati personali (app, config, accesso fuori elenco, invito inesistente, API senza token), poi conta i codici
+  d'invito e le stanze che si formerebbero lunedì (solo numeri). Con «si» il passo `config` e i due passi d'accesso
+  diventano rossi **apposta**: lo script va aggiornato nella stessa PR del cambio.
+- **Actions → «Verifica segreti»**: chiavi, impostazioni di Supabase Auth, ultimi errori di accesso.
+- **Actions → «Stanze» in modo prova**: quante stanze si formerebbero e perché le persone restano in attesa.
+
+## Cosa la prova automatica non può fare
+
+Entrare come una persona vera (email vera, voce, foto, questionario fino al passo 10) e vedere la stanza. Quel pezzo lo
+fa un tester con il suo link d'invito, sul telefono: link → email → codice → profilo completo → «Sei dentro»
+→ il lunedì successivo (o una formazione straordinaria, D158) la stanza. La prova automatica controlla tutto il resto
+ogni volta che serve.
