@@ -79,3 +79,34 @@ test("vista: nessuna riga → niente; con righe → titolo e un pulsante «Apri�
   b[0].attr.onclick();
   assert.deepEqual(aperti, [[P1, { nome: "Bruno" }]]);
 });
+
+// D157 A (Giuseppe, 30/11): aprendo l'app il giorno prima (dalle 18) o nelle 2 ore prima, una riga in alto nel riquadro
+// «Domani alle <ora> incontri <nome> · <locale>». Il calcolo è promemoria_incontro.js; il luogo arriva solo se confermato.
+const CONF = { porta: P3, nome: "Marta", stato: "confermato", scadenza: "2026-12-05T20:00:00Z", orario: "2026-12-03T19:30:00Z", esito: null, luogo: "Caffè Prova" };
+
+test("D157 A: leggi tiene da parte nome, orario e luogo dei soli incontri confermati", async () => {
+  const v = creaVostriIncontri({ token: () => "t", fetch: async () => Response.json({ ok: true, incontri: [CONF,
+    { porta: P1, nome: "Bruno", stato: "da_fissare", scadenza: "2026-12-02T20:00:00Z", orario: null, esito: null, luogo: null }] }) });
+  const r = await v.leggi();
+  assert.deepEqual(r.promemoria, [{ nome: "Marta", orario: "2026-12-03T19:30:00Z", luogo: "Caffè Prova" }]);
+});
+
+test("D157 A: la riga del promemoria in cima al riquadro, solo quando tocca", () => {
+  const righe = righeVostriIncontri([CONF]);
+  const promemoria = [{ nome: "Marta", orario: CONF.orario, luogo: "Caffè Prova" }];
+  const giornoPrima = vistaVostriIncontri(h, righe, { apri: () => {}, promemoria, adesso: new Date("2026-12-02T17:30:00Z") });
+  assert.equal(giornoPrima.figli[0].attr.role, "status");
+  assert.deepEqual(testi(giornoPrima.figli[0]), ["Domani alle 20:30 incontri Marta · Caffè Prova"]);
+  const presto = vistaVostriIncontri(h, righe, { apri: () => {}, promemoria, adesso: new Date("2026-12-02T10:00:00Z") });
+  assert.ok(!testi(presto).some((t) => t.startsWith("Domani")));
+  assert.equal(presto.figli[0].tag, "h2");
+});
+
+test("D157 A: collegato nella home (flusso.js passa i promemoria letti) e il modulo del calcolo è nella cache dell'app", async () => {
+  const { readFileSync } = await import("node:fs");
+  const flusso = readFileSync(new URL("../landing/app/moduli/flusso.js", import.meta.url), "utf8");
+  assert.match(flusso, /vostri\.promemoria = r\.promemoria/);
+  assert.match(flusso, /promemoria: vostri\.promemoria/);
+  const sw = readFileSync(new URL("../landing/app/sw.js", import.meta.url), "utf8");
+  assert.match(sw, /\/app\/moduli\/promemoria_incontro\.js/);
+});
