@@ -60,3 +60,21 @@ Entrare come una persona vera (email vera, voce, foto, questionario fino al pass
 fa un tester con il suo link d'invito, sul telefono: link → email → codice → profilo completo → «Sei dentro»
 → il lunedì successivo (o una formazione straordinaria, D158) la stanza. La prova automatica controlla tutto il resto
 ogni volta che serve.
+
+## Stanza straordinaria del test interno (D158 A, pronta ma ferma)
+
+Si usa **solo se Giuseppe sceglie D158 A** in plancia. Nessuna stanza si forma da sola.
+
+1. Actions → «Stanze» → Run workflow → `straordinaria_prova`: solo numeri (quante stanze, quante persone, perché le
+   altre restano in attesa). Nessuna scrittura.
+2. Se i numeri vanno bene: stesso workflow → `straordinaria`. Scrive **una volta sola** (una seconda volta risponde
+   «gia_fatta»).
+
+Regole (codice: `scripts/lavoro_lunedi.mjs`, database: `supabase/migrations/20261130220000_stanza_straordinaria.sql`):
+
+- Solo a settimana aperta e con almeno 3 giorni prima della chiusura (fino a giovedì alle 21 di Roma); la stanza chiude
+  domenica alle 21 con la sera delle porte, come sempre.
+- Entrano solo le persone che hanno confermato per il lunedì dopo («Ci sarò lunedì»), calcolate con le stesse regole
+  del lunedì (12 persone compatibili, famiglie, età). Le loro conferme restano: il lunedì dopo entrano normalmente.
+- Nessuno paga e la stanza **non conta**: non consuma la prima stanza in regalo e non entra nello storico delle coppie,
+  così la stanza del lunedì dopo si può formare anche con le stesse persone.

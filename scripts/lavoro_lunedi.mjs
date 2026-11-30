@@ -1,6 +1,9 @@
 // Lavoro del lunedì (Fase 2, issue #3): legge chi ha confermato, forma le stanze, le scrive. Gira dalla GitHub Action
 // «Stanze» (.github/workflows/stanze.yml) ogni lunedì alle 00:30 di Roma (D151 A), costo zero; le stanze aprono alle 9:00.
 //   node scripts/lavoro_lunedi.mjs            modo da MODO: «automatico» (solo lunedì 00:00–8:59 di Roma) o «prova»
+//   MODO=straordinaria (o straordinaria_prova): stanza straordinaria del test interno (D158 A, solo dopo la decisione
+//   di Giuseppe): a settimana aperta, con almeno 3 giorni prima della chiusura di domenica alle 21, con chi ha confermato
+//   per il lunedì dopo. Stanza gratis e fuori dal conto delle stanze (migrazione 20261130220000_stanza_straordinaria.sql).
 // Spento finché ACCESSO_APP in wrangler.jsonc non vale «si» o «tester» (test interno #8). Il modo «prova» calcola e non scrive nulla.
 // Nel log solo numeri (stanze, persone, motivi di attesa): mai id, nomi, età o province.
 // I calcoli sono in api/settimana.js e api/stanze.js; la lettura e la scrittura nel database sono
@@ -23,35 +26,24 @@ export function primaDellApertura(adesso) {
 }
 
 // rpc(nome, argomenti) → risultato della funzione del database. Restituisce solo un riassunto in numeri.
+const MODI = ["automatico", "prova", "straordinaria", "straordinaria_prova"];
+export function modoDa(valore) {
+  return MODI.includes(valore) ? valore : "automatico";
+}
+
+const TRE_GIORNI = 3 * 86400000;
+
 export async function eseguiLunedi({ rpc, adesso = new Date(), accessoApp, modo = "automatico" }) {
   if (accessoApp !== "si" && accessoApp !== "tester") return { esito: "spento" };
+  if (modo === "straordinaria" || modo === "straordinaria_prova") return eseguiStraordinaria({ rpc, adesso, prova: modo !== "straordinaria" });
   if (modo !== "prova" && !primaDellApertura(adesso)) return { esito: "fuori_orario" };
 
   // Lunedì notte la stanza della settimana non è ancora aperta (la vecchia ha chiuso domenica alle 21): settimanaStanza()
   // dà l'apertura delle 9:00 di oggi. Prova durante una stanza aperta: la prossima apertura.
   let { apre, aperta } = settimanaStanza(adesso);
   if (aperta) apre = settimanaStanza(new Date(apre.getTime() + 7 * 86400000)).apre;
-  const letto = await rpc("righe_settimana", { apre: apre.toISOString() });
-  // Solo numeri per area e famiglia (#471): nessun id, nessun nome, la famiglia di una persona non esce dal database.
-  const righeConti = await rpc("conteggi_famiglie", {});
-  const completiPerFamiglia = {};
-  for (const r of righeConti || []) {
-    if (r?.codice && r?.famiglia) (completiPerFamiglia[r.codice] ||= {})[r.famiglia] = { totale: Number(r.totale) || 0, donne: Number(r.donne) || 0 };
-  }
-
-  const settimana = preparaSettimana({
-    righe: letto.righe || [],
-    iscrizioni: new Map(Object.entries(letto.iscrizioni || {})),
-    stanzePrecedenti: new Map(Object.entries(letto.stanze_precedenti || {}).map(([id, n]) => [id, Number(n)])),
-    storico: letto.storico || [],
-    completiPerFamiglia,
-    adesso: apre,
-  });
-
-  const attesa = {};
-  for (const a of settimana.attesa) attesa[a.motivo] = (attesa[a.motivo] || 0) + 1;
-  const membri = settimana.stanze.reduce((s, x) => s + x.membri.length, 0);
-  const riassunto = { stanze: settimana.stanze.length, membri, attesa };
+  const settimana = await calcola(rpc, apre);
+  const riassunto = riassuntoDi(settimana);
   if (modo === "prova") return { esito: "prova", ...riassunto };
 
   const dati = {
@@ -66,6 +58,51 @@ export async function eseguiLunedi({ rpc, adesso = new Date(), accessoApp, modo 
   return { esito: "scritto", ...riassunto, stanze: Number(scritto.stanze), membri: Number(scritto.membri), pulizia };
 }
 
+// Stanza straordinaria (D158 A): la settimana è già aperta; le persone sono quelle che hanno confermato per il lunedì
+// dopo, calcolate come per quel lunedì; la stanza si scrive con apertura e chiusura di questa settimana.
+async function eseguiStraordinaria({ rpc, adesso, prova }) {
+  const { apre, chiude, aperta } = settimanaStanza(adesso);
+  if (!aperta || chiude.getTime() - adesso.getTime() < TRE_GIORNI) return { esito: "fuori_orario" };
+  const dopo = settimanaStanza(new Date(apre.getTime() + 7 * 86400000)).apre;
+  const settimana = await calcola(rpc, dopo);
+  const riassunto = riassuntoDi(settimana);
+  if (prova) return { esito: "prova", ...riassunto };
+  const dati = {
+    apre_il: apre.toISOString(), chiude_il: chiude.toISOString(),
+    stanze: settimana.stanze.map((s) => ({ tipo: s.tipo, citta: s.citta, membri: s.membri.map((m) => ({ utente_id: m.utente_id, gratis: true })) })),
+  };
+  const scritto = await rpc("scrivi_stanza_straordinaria", { dati });
+  if (scritto?.gia_fatta) return { esito: "gia_fatta", ...riassunto };
+  return { esito: "scritto", ...riassunto, stanze: Number(scritto.stanze), membri: Number(scritto.membri) };
+}
+
+// Legge dal database e forma le stanze dell'apertura «apre» (solo in memoria).
+async function calcola(rpc, apre) {
+  const letto = await rpc("righe_settimana", { apre: apre.toISOString() });
+  // Solo numeri per area e famiglia (#471): nessun id, nessun nome, la famiglia di una persona non esce dal database.
+  const righeConti = await rpc("conteggi_famiglie", {});
+  const completiPerFamiglia = {};
+  for (const r of righeConti || []) {
+    if (r?.codice && r?.famiglia) (completiPerFamiglia[r.codice] ||= {})[r.famiglia] = { totale: Number(r.totale) || 0, donne: Number(r.donne) || 0 };
+  }
+  return preparaSettimana({
+    righe: letto.righe || [],
+    iscrizioni: new Map(Object.entries(letto.iscrizioni || {})),
+    stanzePrecedenti: new Map(Object.entries(letto.stanze_precedenti || {}).map(([id, n]) => [id, Number(n)])),
+    storico: letto.storico || [],
+    completiPerFamiglia,
+    adesso: apre,
+  });
+}
+
+// Solo numeri: stanze, persone, motivi di attesa.
+function riassuntoDi(settimana) {
+  const attesa = {};
+  for (const a of settimana.attesa) attesa[a.motivo] = (attesa[a.motivo] || 0) + 1;
+  const membri = settimana.stanze.reduce((s, x) => s + x.membri.length, 0);
+  return { stanze: settimana.stanze.length, membri, attesa };
+}
+
 export function accessoDaWrangler(testo) {
   return /"ACCESSO_APP"\s*:\s*"([a-z]+)"/.exec(testo)?.[1] ?? "no";
 }
@@ -75,7 +112,7 @@ const URL_SUPABASE = /^https:\/\/[a-z0-9]{20}\.supabase\.co$/;
 async function principale() {
   const radice = fileURLToPath(new URL("..", import.meta.url));
   const accessoApp = accessoDaWrangler(readFileSync(`${radice}wrangler.jsonc`, "utf8"));
-  const modo = process.env.MODO === "prova" ? "prova" : "automatico";
+  const modo = modoDa(process.env.MODO);
   const url = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
   const chiave = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
   const rpc = async (nome, argomenti) => {
