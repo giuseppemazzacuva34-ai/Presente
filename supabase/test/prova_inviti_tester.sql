@@ -34,6 +34,11 @@ select pg_temp.ok((select scade from public.inviti_tester where impronta = pg_te
 select pg_temp.ok((select count(*) from public.inviti_tester where usato is null and utente is null) = 4,
   'i nuovi inviti non sono usati');
 
+-- Le prove d'uso non devono dipendere dal giorno in cui girano: dal 30/11 la scadenza fissa è già passata
+-- e «la prima riserva» falliva. Spostiamo la scadenza degli inviti di prova a domani (il controllo della data fissa
+-- resta qui sopra; quello dello scaduto più sotto).
+update public.inviti_tester set scade = now() + interval '1 day';
+
 -- Uso: riserva atomica, una sola volta.
 select pg_temp.ok(public.riserva_invito_tester(pg_temp.h(1)) is true, 'la prima riserva riesce');
 select pg_temp.ok(public.riserva_invito_tester(pg_temp.h(1)) is false, 'la seconda riserva dello stesso codice fallisce');
