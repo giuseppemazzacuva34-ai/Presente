@@ -58,17 +58,22 @@ Girano già anche i lavori programmati (valgono con «si» e con «tester»):
 
 Entrare come una persona vera (email vera, voce, foto, questionario fino al passo 10) e vedere la stanza. Quel pezzo lo
 fa un tester con il suo link d'invito, sul telefono: link → email → codice → profilo completo → «Sei dentro»
-→ il lunedì successivo (o una formazione straordinaria, D158) la stanza. La prova automatica controlla tutto il resto
+→ il lunedì successivo la stanza (D158 B: la prima si forma lunedì 7/12). La prova automatica controlla tutto il resto
 ogni volta che serve.
 
-## Stanza straordinaria del test interno (D158 A, pronta ma ferma)
+## Stanza straordinaria del test interno (D158: Giuseppe ha scelto B il 30/11, non si usa)
 
-Si usa **solo se Giuseppe sceglie D158 A** in plancia. Nessuna stanza si forma da sola.
+Con **D158 B** la settimana del test serve per iscrizioni, profilo e home; la prima stanza si forma con il lavoro
+normale di **lunedì 7/12**. Per questo il workflow «Stanze» non offre più il modo `straordinaria` (quello che scrive);
+resta `straordinaria_prova`, che legge e conta soltanto. Il codice e la migrazione restano pronti: per riaprirli
+servono una nuova decisione di Giuseppe e una PR che rimette il modo nel workflow (il test
+`test/stanze_workflow_d158.test.mjs` va aggiornato nella stessa PR).
+
+Come funzionerebbe (solo per riferimento):
 
 1. Actions → «Stanze» → Run workflow → `straordinaria_prova`: solo numeri (quante stanze, quante persone, perché le
    altre restano in attesa). Nessuna scrittura.
-2. Se i numeri vanno bene: stesso workflow → `straordinaria`. Scrive **una volta sola** (una seconda volta risponde
-   «gia_fatta»).
+2. `straordinaria` (oggi tolto): scriverebbe **una volta sola** (una seconda volta risponde «gia_fatta»).
 
 Regole (codice: `scripts/lavoro_lunedi.mjs`, database: `supabase/migrations/20261130220000_stanza_straordinaria.sql`):
 
