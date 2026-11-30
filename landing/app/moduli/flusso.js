@@ -186,6 +186,8 @@ const MESSAGGI_STANZA = {
   rete: "Non riusciamo a collegarci. Controlla la connessione e riprova.",
   salvataggio: "Non siamo riusciti a salvare. Riprova tra poco.",
   scaduta: "Le conferme per questo lunedì sono chiuse: ci vediamo nella stanza.",
+  // #6 «Foto non sue» (testo provvisorio: la schermata completa arriva con la spec del CPO).
+  controllo_foto: "Per ora non puoi entrare in una nuova stanza: le tue foto sono in controllo.",
 };
 const salvataggio = { inCorso: false, errore: "" };
 let passoMassimo = 0;
