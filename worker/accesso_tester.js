@@ -101,7 +101,8 @@ export async function accessoTester(request, env, f = fetch) {
   const anon = String(env.SUPABASE_ANON_KEY || "").trim();
   const servizio = String(env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
   const pronto = URL_SUPABASE.test(base) && anon && servizio;
-  const s = { base, anon, servizio, f };
+  // fetch va chiamato da solo, mai come metodo (s.f(...)): sui Workers lancia «Illegal invocation» (guasto del 30/11).
+  const s = { base, anon, servizio, f: (url, opzioni) => f(url, opzioni) };
 
   try {
     if (emailAmmessa(env, email)) {
