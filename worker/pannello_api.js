@@ -24,6 +24,9 @@
 //        (#6 «Foto non sue»: chi è in controllo; mai chi ha risposto «No» né quale incontro)
 //   POST /app/api/pannello/verifica_foto { id: persona }        → { ok: true } | { ok: false, motivo }
 //        (motivi: nessun_controllo, propria, non_moderatore; lo controlla verifica_foto() nel database)
+//   POST /app/api/pannello/inviti { quanti: 1-20 }              → { ok: true, codici: [...], scade }
+//        (#8 passo 2, D154 B: codici d'invito nuovi per il test interno; moderatori o chi è in EMAIL_TESTER. I codici escono SOLO in questa risposta; nel
+//        database va solo l'impronta. Se il database non li salva tutti non esce nessun codice. Mai nei log.)
 //
 // Chi decide lo dicono SOLO il token di Supabase e la tabella «moderatori» (in beta Giuseppe): un campo nel corpo
 // non conta. Le regole stanno nel database (migrazioni 20261116094039 e 20261116144014): qui solo accesso, forma
@@ -31,6 +34,8 @@
 // Spento finché ACCESSO_APP non vale «si».
 
 import { ID_REGOLE } from "../landing/app/moduli/regole_community.js";
+import { generaCodiceInvito, improntaInvito, SCADENZA_INVITI } from "./inviti_tester.js";
+import { emailAmmessa } from "./accesso_tester.js";
 
 export const PERCORSO_PANNELLO = "/app/api/pannello";
 export const AZIONI = Object.freeze(["archivia", "avviso", "sospensione_7", "sospensione_30", "esclusione", "togli_cautelare"]);
@@ -174,6 +179,11 @@ function operazioniVere(env, f) {
       const r = s && (await rpc(s, "e_moderatore", { p_persona: id }, f));
       return r && r.stato === 200 ? r.dati === true : null;
     },
+    // #8 passo 2: solo impronte; risponde quanti inviti nuovi ha salvato il database.
+    creaInviti: async (impronte) => {
+      const r = s && (await rpc(s, "crea_inviti_tester", { p_impronte: impronte }, f));
+      return r && r.stato === 200 && Number.isInteger(r.dati) ? r.dati : null;
+    },
     coda: async (id) => {
       const r = s && (await rpc(s, "coda_moderazione", { p_moderatore: id }, f));
       if (!(r && r.stato === 200 && Array.isArray(r.dati))) return null;
@@ -265,7 +275,8 @@ export async function pannelloApi(request, env, f = fetch, operazioni = null) {
   const metodi = { "/coda": "GET", "/scheda": "POST", "/decidi": "POST", "/ricorsi": "GET", "/ricorso": "POST", "/email": "POST", "/mandata": "POST", "/uscite": "GET",
     "/contestazioni": "GET", "/contestazione": "POST",
     "/buche": "GET", "/buca": "POST",
-    "/controlli_foto": "GET", "/verifica_foto": "POST" };
+    "/controlli_foto": "GET", "/verifica_foto": "POST",
+    "/inviti": "POST" };
   if (!Object.hasOwn(metodi, percorso)) return risposta(404, { ok: false, motivo: "non_trovato" });
   if (request.method !== metodi[percorso]) return risposta(405, { ok: false, motivo: "metodo" }, { allow: metodi[percorso] });
   if (await troppeRichieste(request, env)) return risposta(429, { ok: false, motivo: "troppe" });
@@ -276,7 +287,10 @@ export async function pannelloApi(request, env, f = fetch, operazioni = null) {
   try {
     const moderatore = await op.eModeratore(chi.id);
     if (moderatore === null || moderatore === undefined) return risposta(503, { ok: false, motivo: "riprova" });
-    if (moderatore !== true) return risposta(403, { ok: false, motivo: "non_moderatore" });
+    // «Codici d'invito» (#8): anche l'amministratore del test interno, cioè chi sta nel segreto EMAIL_TESTER (solo
+    // Giuseppe) con l'email confermata. Le altre parti del pannello restano solo ai moderatori.
+    const amministratore = percorso === "/inviti" && chi.confermata && emailAmmessa(env, chi.email);
+    if (moderatore !== true && !amministratore) return risposta(403, { ok: false, motivo: "non_moderatore" });
 
     if (percorso === "/coda") {
       const coda = await op.coda(chi.id);
@@ -304,6 +318,21 @@ export async function pannelloApi(request, env, f = fetch, operazioni = null) {
     }
     const corpo = await leggiCorpo(request);
     if (corpo.errore) return corpo.errore;
+
+    if (percorso === "/inviti") {
+      const { quanti } = corpo.dati;
+      if (!Number.isInteger(quanti) || quanti < 1 || quanti > 20) return risposta(400, { ok: false, motivo: "dati" });
+      const codici = [];
+      while (codici.length < quanti) {
+        const c = generaCodiceInvito();
+        if (!codici.includes(c)) codici.push(c);
+      }
+      const impronte = await Promise.all(codici.map(improntaInvito));
+      const creati = op.creaInviti ? await op.creaInviti(impronte) : null;
+      if (creati !== quanti) return risposta(503, { ok: false, motivo: "riprova" });
+      return risposta(200, { ok: true, codici, scade: new Date(SCADENZA_INVITI).toISOString() });
+    }
+
     const id = corpo.dati.id;
     if (typeof id !== "string" || !UUID.test(id)) return risposta(400, { ok: false, motivo: "dati" });
 
@@ -380,8 +409,11 @@ async function chiEDavvero(request, env, f) {
     const r = await entro(ATTESA_MS, f(`${s.base}/auth/v1/user`, { headers: { apikey: s.chiave, authorization: `Bearer ${token[1]}` } }));
     if (r.status === 401 || r.status === 403) return { errore: risposta(401, { ok: false, motivo: "accesso" }) };
     if (!r.ok) return { errore: risposta(503, { ok: false, motivo: "riprova" }) };
-    const id = String(((await r.json()) || {}).id || "");
-    return UUID.test(id) ? { id } : { errore: risposta(401, { ok: false, motivo: "accesso" }) };
+    const persona = (await r.json()) || {};
+    const id = String(persona.id || "");
+    // email e conferma servono solo per «Codici d'invito» (amministratore = segreto EMAIL_TESTER); mai nei log.
+    return UUID.test(id) ? { id, email: persona.email, confermata: Boolean(persona.email_confirmed_at) }
+      : { errore: risposta(401, { ok: false, motivo: "accesso" }) };
   } catch (e) {
     console.error("pannello: accesso", e && e.name);
     return { errore: risposta(503, { ok: false, motivo: "riprova" }) };

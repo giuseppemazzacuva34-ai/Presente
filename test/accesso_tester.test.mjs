@@ -66,12 +66,13 @@ test("persona ammessa: con «si» tutti, con «tester» solo chi ha l'email in l
   assert.equal(personaAmmessa({ ACCESSO_APP: "no" }, tester), false);
 });
 
-test("con «tester» un'email fuori lista riceve «non_aperto» e non parte nessuna email", async () => {
-  const s = supabaseFinto();
+test("con «tester» un'email fuori lista (e non nata da un invito) riceve «non_aperto» e non parte nessuna email", async () => {
+  const s = supabaseFinto({ "/rest/v1/rpc/email_invitata": [200, false] });
   const r = await accessoTester(richiesta({ email: "altra@example.com" }), ENV, s.f);
   assert.equal(r.status, 200);
   assert.deepEqual(await r.json(), { ok: false, motivo: "non_aperto" });
-  assert.equal(s.chiamate.length, 0);
+  // Solo la domanda «è un tester invitato?» al database (chiave del server): nessun account, nessuna email.
+  assert.deepEqual(s.chiamate.map((c) => new URL(c.url).pathname), ["/rest/v1/rpc/email_invitata"]);
 });
 
 test("con «tester» un'email in lista: account creato se manca, poi email con link e codice", async () => {
@@ -227,7 +228,8 @@ test("tester: /app/api/accesso non chiede il token (serve proprio per entrare)",
   const s = supabaseFinto();
   const r = await app(richiesta({ email: "altra@example.com" }), ENV, s.f);
   assert.deepEqual(await r.json(), { ok: false, motivo: "non_aperto" });
-  assert.equal(s.chiamate.length, 0);
+  // Nessuna lettura del token: solo la domanda «è un tester invitato?» al database, nessuna email.
+  assert.deepEqual(s.chiamate.map((c) => new URL(c.url).pathname), ["/rest/v1/rpc/email_invitata"]);
 });
 
 test("con «no» e con «si» nessun controllo in più: le API decidono come prima", async () => {

@@ -3,7 +3,7 @@
 // pagina mostra solo ciò che il Worker restituisce. Ogni testo entra con textContent, mai come HTML.
 import { creaAccesso } from "/app/moduli/accesso.js";
 import { creaPannello, vociCoda, schedaLeggibile, AZIONI_PANNELLO, REGOLE_PANNELLO, MASSIMO_MOTIVO_DECISIONE, vociRicorsi, ESITI_RICORSO_PANNELLO, vociUscite,
-  vociContestazioni, ESITI_CONTESTAZIONE_PANNELLO, vociBuche, esitiBuca, vociControlliFoto }
+  vociContestazioni, ESITI_CONTESTAZIONE_PANNELLO, vociBuche, esitiBuca, vociControlliFoto, linkInviti }
   from "/app/moduli/pannello.js";
 
 const radice = document.getElementById("pannello");
@@ -43,7 +43,7 @@ function avvisa(testo) {
   stato.hidden = !testo;
 }
 function mostra(...figli) {
-  radice.replaceChildren(...figli);
+  radice.replaceChildren(...figli.filter(Boolean));
   const titolo = radice.querySelector("h1");
   if (titolo) { titolo.setAttribute("tabindex", "-1"); titolo.focus(); }
 }
@@ -69,7 +69,8 @@ async function mostraCoda(p) {
   const r = await p.coda();
   if (!r.ok) {
     mostra(h("h1", { testo: "Pannello delle segnalazioni" }), h("p", { testo: MESSAGGI[r.motivo] || MESSAGGI.riprova }),
-      r.motivo === "accesso" ? h("p", {}, h("a", { href: "/app/", testo: "Vai all'app" })) : null);
+      r.motivo === "accesso" ? h("p", {}, h("a", { href: "/app/", testo: "Vai all'app" })) : null,
+      r.motivo === "non_moderatore" ? h("p", {}, h("button", { type: "button", class: "bottone-secondario", onclick: () => mostraInviti(p), testo: "Codici d'invito" })) : null);
     return;
   }
   const voci = vociCoda(r.coda, new Date());
@@ -87,7 +88,8 @@ async function mostraCoda(p) {
       h("button", { type: "button", class: "bottone-secondario", onclick: () => mostraUscite(p), testo: "Perché si lascia la stanza" }),
       h("button", { type: "button", class: "bottone-secondario", onclick: () => mostraContestazioni(p), testo: "Contestazioni dei no" }),
       h("button", { type: "button", class: "bottone-secondario", onclick: () => mostraBuche(p), testo: "«Ero lì» e «Non riesco»" }),
-      h("button", { type: "button", class: "bottone-secondario", onclick: () => mostraControlliFoto(p), testo: "Foto non sue" })),
+      h("button", { type: "button", class: "bottone-secondario", onclick: () => mostraControlliFoto(p), testo: "Foto non sue" }),
+      h("button", { type: "button", class: "bottone-secondario", onclick: () => mostraInviti(p), testo: "Codici d'invito" })),
   );
 }
 
@@ -247,6 +249,8 @@ async function mostraEmail(p, sanzione) {
 
 preparaPannello().then((p) => {
   if (!p) { mostra(h("h1", { testo: "Pannello delle segnalazioni" }), h("p", { testo: MESSAGGI.spento })); return; }
+  // /app/pannello.html#inviti apre subito i codici d'invito del test interno (#8): serve anche a chi non è moderatore.
+  if (location.hash === "#inviti") return mostraInviti(p);
   return mostraCoda(p);
 });
 
@@ -368,4 +372,34 @@ function moduloVerificaFoto(p, v) {
     avvisa("Verifica salvata: può di nuovo entrare nelle stanze.");
   } },
   errore, invia);
+}
+
+// #8 passo 2 (D154 B): codici d'invito nuovi per il test interno. I link si vedono solo qui, una volta: la pagina non li
+// salva e il database tiene solo le impronte. Si mandano a mano, uno per persona.
+function mostraInviti(p, creati = null) {
+  avvisa("");
+  const errore = h("p", { class: "errore", role: "alert" });
+  const quanti = h("input", { id: "quanti-inviti", type: "number", min: "1", max: "20", value: "1", inputmode: "numeric" });
+  const invia = h("button", { type: "submit", class: "bottone", testo: "Crea i codici" });
+  const modulo = h("form", { class: "corpo", onsubmit: async (e) => {
+    e.preventDefault();
+    const n = Number(quanti.value);
+    if (!Number.isInteger(n) || n < 1 || n > 20) { errore.textContent = "Scegli un numero da 1 a 20."; return; }
+    invia.disabled = true;
+    const r = await p.creaInviti(n);
+    invia.disabled = false;
+    if (!r.ok) { errore.textContent = MESSAGGI[r.motivo] || MESSAGGI.riprova; return; }
+    mostraInviti(p, linkInviti(r.codici, r.scade, location.origin));
+  } },
+  h("label", { for: "quanti-inviti", testo: "Quanti codici (da 1 a 20)" }), quanti, errore, invia);
+  mostra(
+    h("h1", { testo: "Codici d'invito" }),
+    h("p", { class: "sottotitolo", testo: "Un link personale per ogni tester: chi lo apre entra nell'app con la sua email. Mandalo tu, a una persona sola." }),
+    creati ? h("div", { class: "corpo" },
+      h("p", { class: "nota", testo: `${creati.scade} Copiali adesso: chiusa questa pagina non si possono rivedere.` }),
+      h("ul", { class: "coda" }, creati.link.map((l) => h("li", { class: "voce-coda" }, h("code", { testo: l }))))) : null,
+    modulo,
+    h("div", { class: "azioni" },
+      h("button", { type: "button", class: "bottone-secondario", onclick: () => mostraCoda(p), testo: "Torna alle segnalazioni" })),
+  );
 }

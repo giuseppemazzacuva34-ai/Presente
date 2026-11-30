@@ -192,3 +192,43 @@ test("modo tester: troppe richieste, rete assente e risposte strane restano mess
     fetch: async () => new Response(JSON.stringify({ ok: false, motivo: "<b>boh</b>" }), { status: 200 }) });
   assert.deepEqual(await strana.mandaLink("prova@example.com"), { ok: false, motivo: "generico" });
 });
+
+// Codici d'invito del test interno (#8 passo 2): il codice del link personale va al Worker con l'email.
+test("modo tester con invito: il codice del link va al Worker insieme all'email", async () => {
+  const corpi = [];
+  const f = async (url, op) => { corpi.push([url, JSON.parse(op.body)]); return Response.json({ ok: true }); };
+  const a = creaAccesso({ supabaseUrl: URL_FINTA, supabaseAnonKey: "anon", fetch: f, viaServer: true, invito: () => "ABCDEFGH23" });
+  assert.deepEqual(await a.mandaLink("Nuova@Example.com"), { ok: true });
+  assert.deepEqual(corpi, [["/app/api/accesso", { email: "nuova@example.com", invito: "ABCDEFGH23" }]]);
+});
+
+test("modo tester senza invito: solo l'email, come prima", async () => {
+  const corpi = [];
+  const f = async (url, op) => { corpi.push(JSON.parse(op.body)); return Response.json({ ok: true }); };
+  const a = creaAccesso({ supabaseUrl: URL_FINTA, supabaseAnonKey: "anon", fetch: f, viaServer: true, invito: () => null });
+  await a.mandaLink("nuova@example.com");
+  assert.deepEqual(corpi, [{ email: "nuova@example.com" }]);
+});
+
+test("i motivi dell'invito arrivano all'app con i testi della spec #8 v1.1", async () => {
+  for (const motivo of ["invito_assente", "invito_usato", "invito_scaduto", "email_esistente"]) {
+    const a = creaAccesso({ supabaseUrl: URL_FINTA, supabaseAnonKey: "anon", viaServer: true, invito: () => "ABCDEFGH23",
+      fetch: async () => Response.json({ ok: false, motivo }) });
+    assert.deepEqual(await a.mandaLink("nuova@example.com"), { ok: false, motivo });
+  }
+  assert.equal(MESSAGGI.invito_assente, "Questo codice non esiste. Controlla le lettere.");
+  assert.equal(MESSAGGI.invito_usato, "Questo codice è già stato usato. Chiedine uno nuovo a chi ti ha invitato.");
+  assert.equal(MESSAGGI.invito_scaduto, "Questo codice è scaduto. Chiedine uno nuovo a chi ti ha invitato.");
+  assert.match(MESSAGGI.email_esistente, /già un account/);
+});
+
+test("invitoDaLink: legge ?invito= dal link personale e lo toglie dall'indirizzo", async () => {
+  const { invitoDaLink } = await import("../landing/app/moduli/accesso.js");
+  assert.deepEqual(invitoDaLink("https://presenteincontri.app/app/?invito=abcd-efgh23"),
+    { codice: "ABCDEFGH23", indirizzo: "/app/" });
+  assert.deepEqual(invitoDaLink("https://presenteincontri.app/app/?invito=ABCDEFGH23&da=ig#x"),
+    { codice: "ABCDEFGH23", indirizzo: "/app/?da=ig#x" });
+  assert.deepEqual(invitoDaLink("https://presenteincontri.app/app/"), { codice: null, indirizzo: null });
+  assert.deepEqual(invitoDaLink("https://presenteincontri.app/app/?invito="), { codice: null, indirizzo: "/app/" });
+  assert.deepEqual(invitoDaLink("non è un indirizzo"), { codice: null, indirizzo: null });
+});

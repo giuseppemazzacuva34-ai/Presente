@@ -381,5 +381,23 @@ export function creaPannello({ token, fetch: f = globalThis.fetch }) {
       const d = await chiama("/verifica_foto", { id: persona });
       return d.ok ? { ok: true } : { ok: false, motivo: d.motivo || "riprova" };
     },
+    // #8 passo 2: codici d'invito nuovi (1-20). I codici arrivano solo qui, una volta; la pagina non li salva.
+    async creaInviti(quanti) {
+      if (!Number.isInteger(quanti) || quanti < 1 || quanti > 20) return { ok: false, motivo: "dati" };
+      const d = await chiama("/inviti", { quanti });
+      if (!d.ok) return { ok: false, motivo: d.motivo || "riprova" };
+      const codici = Array.isArray(d.codici) ? d.codici.filter((c) => typeof c === "string" && /^[A-HJ-NP-Z2-9]{10}$/.test(c)) : [];
+      return { ok: true, codici, scade: typeof d.scade === "string" ? d.scade : null };
+    },
   };
+}
+
+// #8 passo 2: link personali da mandare a mano (WhatsApp, email) e la frase con la scadenza in ora di Roma.
+export function linkInviti(codici, scade, sito) {
+  const link = (Array.isArray(codici) ? codici : []).map((c) => `${sito}/app/?invito=${encodeURIComponent(c)}`);
+  const d = new Date(scade);
+  if (Number.isNaN(d.getTime())) return { link, scade: "Ogni link si usa una volta sola." };
+  const giorno = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", weekday: "long", day: "numeric", month: "long" }).format(d);
+  const ora = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit" }).format(d);
+  return { link, scade: `Valgono fino a ${giorno} alle ${ora}. Ogni link si usa una volta sola.` };
 }

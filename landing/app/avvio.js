@@ -3,7 +3,7 @@
 // altrimenti l'app resta in anteprima e nessun dato lascia il telefono.
 import { avvia, telefonoCambiato, chiaviCambiate, appuntiCambiati, portaCambiata, avvisiCambiati, nomeMio, incontroCambiato, regaliCambiati } from "/app/moduli/flusso.js";
 import { filoCambiato } from "/app/moduli/flusso.js"; // schermata 18 del Filo (#360, linea C)
-import { creaAccesso } from "/app/moduli/accesso.js";
+import { creaAccesso, invitoDaLink } from "/app/moduli/accesso.js";
 import { creaSalvataggio } from "/app/moduli/salvataggio.js";
 import { creaLista } from "/app/moduli/lista.js";
 import { creaZona } from "/app/moduli/zona.js";
@@ -74,8 +74,11 @@ async function preparaAccesso() {
     const risposta = await fetch("/app/config.json", { cache: "no-store" });
     const config = await risposta.json();
     if (!config.pronta || config.accesso !== true) return {};
+    // Link personale del test interno (#8): il codice si legge e si toglie subito dall'indirizzo; resta solo in memoria.
+    const dalInvito = invitoDaLink(location.href);
+    if (dalInvito.indirizzo) history.replaceState(null, "", dalInvito.indirizzo);
     const accesso = creaAccesso({ supabaseUrl: config.supabaseUrl, supabaseAnonKey: config.supabaseAnonKey, fetch: window.fetch.bind(window), memoria: memoria(),
-      viaServer: config.modo === "tester" });
+      viaServer: config.modo === "tester", invito: () => dalInvito.codice });
     // Arrivo dal link nell'email: si leggono i token e si tolgono subito dall'indirizzo e dalla cronologia.
     const dalLink = accesso.daLink(location.href);
     if (dalLink) history.replaceState(null, "", dalLink.indirizzo);

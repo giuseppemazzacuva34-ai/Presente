@@ -6,10 +6,18 @@
 //   e nessuna email parte. L'elenco non sta mai nel repository, nella plancia, nelle risposte o nei log.
 // - «si»: accesso aperto a tutti (dopo informativa e revisione del CISO), l'app chiede l'email direttamente a Supabase.
 //
-// POST /app/api/accesso { email } (solo con «tester»): se l'email è in elenco il Worker crea l'account se manca (chiave
+// POST /app/api/accesso { email, invito? } (solo con «tester»): se l'email è in elenco il Worker crea l'account se manca (chiave
 // service_role, solo qui sul server) e chiede a Supabase l'email con link e codice SENZA creare account
 // (create_user: false). Così, con le iscrizioni libere chiuse in Supabase, nessuno fuori elenco può entrare neanche
-// chiamando Supabase da solo. Nei log niente: né email né risposte di Supabase.
+// chiamando Supabase da solo. Nei log niente: né email né codici né risposte di Supabase.
+//
+// Codici d'invito (issue #8 passo 2, D154 B): chi non è in elenco entra se 1) l'email è di un account già nato da un
+// invito (email_invitata), oppure 2) porta un codice valido dal link personale. Il codice si riserva (una volta sola,
+// atomico nel database), l'account nasce con il segno app_metadata.tester_invito = true e l'invito si lega all'account.
+// Se l'account non nasce il codice si rilascia. A Supabase va solo l'impronta SHA-256, mai il codice.
+// Motivi per l'app: invito_assente, invito_usato, invito_scaduto, email_esistente (testi della spec #8 v1.1 punto 4).
+
+import { pulisciInvito, formatoInvito, improntaInvito } from "./inviti_tester.js";
 
 export const PERCORSO_ACCESSO_TESTER = "/app/api/accesso";
 const URL_SUPABASE = /^https:\/\/[a-z0-9]{20}\.supabase\.co$/;
@@ -89,35 +97,99 @@ export async function accessoTester(request, env, f = fetch) {
   const email = pulisci(corpo?.email);
   if (!EMAIL_VALIDA.test(email) || email.length > 254) return risposta(400, { ok: false, motivo: "email" });
 
-  // Fuori elenco: nessuna chiamata a Supabase, quindi nessuna email.
-  if (!emailAmmessa(env, email)) return risposta(200, { ok: false, motivo: "non_aperto" });
-
   const base = String(env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
   const anon = String(env.SUPABASE_ANON_KEY || "").trim();
   const servizio = String(env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-  if (!URL_SUPABASE.test(base) || !anon || !servizio) return risposta(200, { ok: false, motivo: "generico" });
+  const pronto = URL_SUPABASE.test(base) && anon && servizio;
+  const s = { base, anon, servizio, f };
 
   try {
-    // 1. Account del tester, se manca (422 = esiste già). Email già confermata: entra con link o codice.
-    const crea = await entro(ATTESA_SUPABASE_MS, f(`${base}/auth/v1/admin/users`, {
-      method: "POST",
-      headers: { apikey: servizio, authorization: `Bearer ${servizio}`, "content-type": "application/json" },
-      body: JSON.stringify({ email, email_confirm: true }),
-    }));
-    if (!crea.ok && crea.status !== 422) return risposta(200, { ok: false, motivo: "generico" });
-
-    // 2. Email con link e codice di 6 cifre; il link riporta all'app.
-    const ritorno = encodeURIComponent(nostra + "/app/");
-    const otp = await entro(ATTESA_SUPABASE_MS, f(`${base}/auth/v1/otp?redirect_to=${ritorno}`, {
-      method: "POST",
-      headers: { apikey: anon, "content-type": "application/json" },
-      body: JSON.stringify({ email, create_user: false }),
-    }));
-    if (otp.status === 429) return risposta(200, { ok: false, motivo: "troppe" });
-    if (!otp.ok) return risposta(200, { ok: false, motivo: "generico" });
-    return risposta(200, { ok: true });
+    if (emailAmmessa(env, email)) {
+      if (!pronto) return risposta(200, { ok: false, motivo: "generico" });
+      // 1. Account del tester, se manca (422 = esiste già). Email già confermata: entra con link o codice.
+      const crea = await creaAccount(s, { email, email_confirm: true });
+      if (!crea.ok && crea.status !== 422) return risposta(200, { ok: false, motivo: "generico" });
+      return await mandaEmail(s, email, nostra);
+    }
+    // Fuori elenco: solo il database risponde «è già entrato con un invito?» (vero/falso). Nessuna email altrimenti.
+    if (!pronto) return risposta(200, { ok: false, motivo: "non_aperto" });
+    const invitata = await rpc(s, "email_invitata", { p_email: email });
+    if (invitata === undefined) return risposta(200, { ok: false, motivo: "generico" });
+    if (invitata === true) return await mandaEmail(s, email, nostra);
+    if (corpo?.invito === undefined || corpo?.invito === null || corpo?.invito === "") return risposta(200, { ok: false, motivo: "non_aperto" });
+    return await entraConInvito(s, email, corpo.invito, nostra);
   } catch {
     return risposta(200, { ok: false, motivo: "generico" });
+  }
+}
+
+async function entraConInvito(s, email, grezzo, nostra) {
+  const codice = typeof grezzo === "string" ? pulisciInvito(grezzo) : "";
+  if (!formatoInvito(codice)) return risposta(200, { ok: false, motivo: "invito_assente" });
+  const impronta = await improntaInvito(codice);
+  const stato = await rpc(s, "stato_invito_tester", { p_impronta: impronta });
+  if (stato === undefined) return risposta(200, { ok: false, motivo: "generico" });
+  if (stato !== "valido") {
+    const motivo = { usato: "invito_usato", scaduto: "invito_scaduto" }[stato] || "invito_assente";
+    return risposta(200, { ok: false, motivo });
+  }
+  // Riserva atomica: tra due schede insieme ne passa una sola.
+  const riservato = await rpc(s, "riserva_invito_tester", { p_impronta: impronta });
+  if (riservato === undefined) return risposta(200, { ok: false, motivo: "generico" });
+  if (riservato !== true) return risposta(200, { ok: false, motivo: "invito_usato" });
+  let crea;
+  try {
+    crea = await creaAccount(s, { email, email_confirm: true, app_metadata: { tester_invito: true } });
+  } catch {
+    crea = null;
+  }
+  const id = crea && crea.ok ? await crea.json().then((d) => d && d.id).catch(() => null) : null;
+  if (!id) {
+    await rpc(s, "rilascia_invito_tester", { p_impronta: impronta });
+    return risposta(200, { ok: false, motivo: crea && crea.status === 422 ? "email_esistente" : "generico" });
+  }
+  const legato = await rpc(s, "conferma_invito_tester", { p_impronta: impronta, p_utente: id });
+  if (legato !== true) return risposta(200, { ok: false, motivo: "generico" });
+  return await mandaEmail(s, email, nostra);
+}
+
+function creaAccount(s, dati) {
+  return entro(ATTESA_SUPABASE_MS, s.f(`${s.base}/auth/v1/admin/users`, {
+    method: "POST",
+    headers: { apikey: s.servizio, authorization: `Bearer ${s.servizio}`, "content-type": "application/json" },
+    body: JSON.stringify(dati),
+  }));
+}
+
+// 2. Email con link e codice di 6 cifre; il link riporta all'app. Senza creare account (create_user: false).
+async function mandaEmail(s, email, nostra) {
+  const ritorno = encodeURIComponent(nostra + "/app/");
+  const otp = await entro(ATTESA_SUPABASE_MS, s.f(`${s.base}/auth/v1/otp?redirect_to=${ritorno}`, {
+    method: "POST",
+    headers: { apikey: s.anon, "content-type": "application/json" },
+    body: JSON.stringify({ email, create_user: false }),
+  }));
+  if (otp.status === 429) return risposta(200, { ok: false, motivo: "troppe" });
+  if (!otp.ok) return risposta(200, { ok: false, motivo: "generico" });
+  return risposta(200, { ok: true });
+}
+
+// Funzione del database con la chiave del server: il valore restituito, oppure undefined se qualcosa non va.
+async function rpc(s, nome, argomenti) {
+  try {
+    const r = await entro(ATTESA_SUPABASE_MS, s.f(`${s.base}/rest/v1/rpc/${nome}`, {
+      method: "POST",
+      headers: { apikey: s.servizio, authorization: `Bearer ${s.servizio}`, "content-type": "application/json" },
+      body: JSON.stringify(argomenti),
+    }));
+    if (!r.ok) {
+      console.error(`accesso: ${nome} risposta ${r.status}`);
+      return undefined;
+    }
+    return await r.json();
+  } catch (e) {
+    console.error(`accesso: ${nome} errore`, e && e.name);
+    return undefined;
   }
 }
 
