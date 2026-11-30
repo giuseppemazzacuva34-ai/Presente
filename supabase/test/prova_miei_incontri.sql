@@ -40,7 +40,7 @@ insert into public.incontri (porta_id, scadenza, stato, orario, luogo_libero, ch
   ('8a8a8a8a-0000-4000-8000-00000000003c', now() + interval '1 day', 'concluso', now() - interval '2 days', 'Bar della piazza',
    now() - interval '2 days', now() - interval '2 days', 'avvenuto', now() - interval '2 days'),
   ('8a8a8a8a-0000-4000-8000-00000000003d', now() - interval '9 days', 'da_fissare', null, null, null, null, 'scaduto', now() - interval '9 days'),
-  ('8a8a8a8a-0000-4000-8000-00000000003e', now() + interval '7 days', 'da_fissare', null, null, null, null, null, null);
+  ('8a8a8a8a-0000-4000-8000-00000000003e', now() + interval '7 days', 'confermato', now() + interval '20 hours', 'Caffè del porto', null, null, null, null);
 
 select pg_temp.ok(pg_temp.rifiutato($$set local role authenticated; select public.miei_incontri('3a3a3a3a-0000-4000-8000-00000000003a')$$),
   'il telefono non può chiamarla: solo il server');
@@ -60,11 +60,25 @@ select pg_temp.ok((select j->0->>'porta' = '8a8a8a8a-0000-4000-8000-00000000003b
 select pg_temp.ok((select j->1->>'nome' = 'Carlo' and j->1->>'esito' = 'avvenuto' and j->1->>'orario' is not null from r where chi = 'marta'),
   'poi quelli chiusi da poco, con l''esito');
 select pg_temp.ok((select (select array_agg(k order by k) from jsonb_object_keys(j->0) k)
-  = array['esito', 'nome', 'orario', 'porta', 'scadenza', 'stato'] from r where chi = 'marta'),
-  'solo questi sei campi: mai email, data di nascita, foto, segnale, check-in o crediti');
+  = array['esito', 'luogo', 'nome', 'orario', 'porta', 'scadenza', 'stato'] from r where chi = 'marta'),
+  'solo questi sette campi: mai email, data di nascita, foto, segnale, check-in o crediti');
+select pg_temp.ok((select j->1->>'luogo' is null and j->0->>'luogo' is null from r where chi = 'marta'),
+  'D157 A: il luogo non c''è per gli incontri da fissare né per quelli conclusi');
+select pg_temp.ok((select exists (select 1 from jsonb_array_elements(j) x where x->>'nome' = 'Elena' and x->>'stato' = 'confermato'
+  and x->>'luogo' = 'Caffè del porto') from r where chi = 'bruno'),
+  'D157 A: per l''incontro confermato c''è il luogo (per la riga del promemoria nella home)');
 select pg_temp.ok((select j::text not like '%example.com%' and j::text not like '%3b3b3b3b%' from r where chi = 'marta'),
   'mai email né l''id dell''altra persona');
 select pg_temp.ok((select jsonb_array_length(j) = 2 and j::text like '%Marta%' and j::text like '%Elena%' from r where chi = 'bruno'),
   'Bruno (la «a» con Elena, la «b» con Marta): vede il nome dell''altra persona in entrambe');
 select pg_temp.ok((select j = '[]'::jsonb from r where chi = 'nessuno'), 'chi non ha incontri riceve un elenco vuoto');
+reset role;
+insert into public.locali (id, nome, indirizzo, provincia, area, tipo, fascia, stato) values
+  ('9a9a9a9a-0000-4000-8000-00000000009a', 'Caffè Prova', 'Via Inventata 1', 'MI', null, 'caffè', null, 'visitato');
+update public.incontri set luogo_libero = null, locale = '9a9a9a9a-0000-4000-8000-00000000009a'
+  where porta_id = '8a8a8a8a-0000-4000-8000-00000000003e';
+set local role service_role;
+select pg_temp.ok((select exists (select 1 from jsonb_array_elements(public.miei_incontri('3e3e3e3e-0000-4000-8000-00000000003e')) x
+  where x->>'nome' = 'Bruno' and x->>'luogo' = 'Caffè Prova')),
+  'D157 A: con un locale consigliato il luogo è il nome del locale');
 rollback;

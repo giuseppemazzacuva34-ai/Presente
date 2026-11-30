@@ -307,7 +307,7 @@ async function riepilogo(s, chi, f) {
   return risposta(200, { ok: true, riepilogo: r });
 }
 
-// Elenco degli incontri (passo 3l): solo sei campi; righe di forma sbagliata si scartano, una risposta che non è un
+// Elenco degli incontri (passo 3l): solo sette campi (il luogo solo se confermato, D157 A); righe di forma sbagliata si scartano, una risposta che non è un
 // elenco è un guasto («riprova»).
 const ESITI = ["avvenuto", "buca_a", "buca_b", "disdetto", "scaduto", "nessun_checkin", "contestato", "in_revisione", "annullato"];
 function soloIncontroElenco(x) {
@@ -315,7 +315,9 @@ function soloIncontroElenco(x) {
   if (typeof x.scadenza !== "string" || !orarioONull(x.scadenza) || !orarioONull(x.orario ?? null)) return null;
   const esito = x.esito ?? null;
   if (esito !== null && !ESITI.includes(esito)) return null;
-  return { porta: x.porta, nome: breve(x.nome, 40) ? x.nome : null, stato: x.stato, scadenza: x.scadenza, orario: x.orario ?? null, esito };
+  // D157 A (30/11): il luogo serve alla riga del promemoria nella home; solo per l'incontro confermato.
+  const luogo = x.stato === "confermato" && breve(x.luogo, 120) ? x.luogo : null;
+  return { porta: x.porta, nome: breve(x.nome, 40) ? x.nome : null, stato: x.stato, scadenza: x.scadenza, orario: x.orario ?? null, esito, luogo };
 }
 async function elenco(s, chi, f) {
   const r = await rpc(s, "miei_incontri", { p_persona: chi.id }, f);
