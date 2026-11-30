@@ -93,7 +93,7 @@ jobs:
           # Chi chiama (Worker o questa Action) si capisce dall'ora: la prova del Worker parte qualche secondo prima.
           # Nel log solo ora, metodo, funzione e codice di risposta: mai intestazioni, corpi o indirizzi.
           fine=$(date -u +%Y-%m-%dT%H:%M:%SZ); inizio=$(date -u -d '-1 hours' +%Y-%m-%dT%H:%M:%SZ)
-          sql="select timestamp, event_message from edge_logs where event_message like '%/rpc/email_invitata%' or event_message like '%/rpc/stato_invito_tester%' order by timestamp desc limit 20"
+          sql="select timestamp, log_attributes['request.method'] as metodo, log_attributes['response.status_code'] as stato, log_attributes['request.path'] as percorso from logs where source = 'edge_logs' and (event_message like '%/rpc/email_invitata%' or event_message like '%/rpc/stato_invito_tester%') order by timestamp desc limit 20"
           curl -sS --max-time 30 -G -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
             --data-urlencode "sql=$sql" --data-urlencode "iso_timestamp_start=$inizio" --data-urlencode "iso_timestamp_end=$fine" \
             "https://api.supabase.com/v1/projects/${SUPABASE_PROJECT_REF// /}/analytics/endpoints/logs" 2>/dev/null \
@@ -104,13 +104,8 @@ jobs:
           if righe is None: print("Log di Supabase: nessun risultato", str(d.get("message", ""))[:200], str(d.get("error", ""))[:200]); sys.exit()
           if not righe: print("Log di Supabase: nessuna chiamata a email_invitata o stato_invito_tester nell ultima ora")
           for x in righe:
-              t = x.get("timestamp")
-              try: t = datetime.datetime.utcfromtimestamp(int(t) / 1e6).strftime("%H:%M:%S")
-              except Exception: pass
-              # event_message: «METODO | STATO | ip | id | url | user agent»: si tengono solo metodo, stato e funzione.
-              p = [y.strip() for y in str(x.get("event_message", "")).split("|")]
-              funz = next((y.split("/rpc/")[1].split("?")[0][:30] for y in p if "/rpc/" in y), "?")
-              print("Log Supabase:", t, p[0][:6] if p else "?", p[1][:3] if len(p) > 1 else "?", funz)'
+              funz = str(x.get("percorso", "")).split("/rpc/")[-1].split("?")[0][:30]
+              print("Log Supabase:", str(x.get("timestamp", ""))[11:19], str(x.get("metodo", ""))[:6], str(x.get("stato", ""))[:3], funz)'
 
       - name: Stanze di lunedì (prova, solo numeri)
         if: always()

@@ -167,7 +167,7 @@ jobs:
           # 11. Ultimi errori di accesso di Supabase (3 ore). Solo percorso, stato e messaggio, email e indirizzi oscurati.
           if [ -n "$REF" ] && [ -n "$SUPABASE_ACCESS_TOKEN" ]; then
             fine=$(date -u +%Y-%m-%dT%H:%M:%SZ); inizio=$(date -u -d '-3 hours' +%Y-%m-%dT%H:%M:%SZ)
-            sql="select timestamp, event_message from auth_logs order by timestamp desc limit 100"
+            sql="select timestamp, event_message from logs where source = 'auth_logs' order by timestamp desc limit 100"
             log=$(curl -sS --max-time 30 -G -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
               --data-urlencode "sql=$sql" --data-urlencode "iso_timestamp_start=$inizio" --data-urlencode "iso_timestamp_end=$fine" \
               "https://api.supabase.com/v1/projects/$REF/analytics/endpoints/logs" 2>/dev/null || echo '{}')
