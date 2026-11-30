@@ -72,7 +72,11 @@ test("profilo: entra solo se completo, maggiorenne, con filtri e questionario", 
   const ok = persona({ ...riga, questionario: q }, LUNEDI);
   assert.equal(ok.id, "u001");
   assert.equal(ok.citta, riga.profilo.citta.toLowerCase());
-  assert.equal(persona({ ...riga, profilo: { ...riga.profilo, passo: 10 }, questionario: q }, LUNEDI).motivo, "profilo_incompleto");
+  assert.equal(persona({ ...riga, profilo: { ...riga.profilo, passo: 9 }, questionario: q }, LUNEDI).motivo, "profilo_incompleto");
+  // 30/11: l'app v4 salva «Fatto» come passo 10 (11 voci, da 0 a 10). Il 10 e i profili vecchi all'11 sono completi.
+  assert.equal(PASSO_COMPLETO, 10);
+  assert.equal(persona({ ...riga, profilo: { ...riga.profilo, passo: 10 }, questionario: q }, LUNEDI).motivo, undefined);
+  assert.equal(persona({ ...riga, profilo: { ...riga.profilo, passo: 11 }, questionario: q }, LUNEDI).motivo, undefined);
   assert.equal(persona({ ...riga, profilo: { ...riga.profilo, data_nascita: null }, questionario: q }, LUNEDI).motivo, "senza_data_nascita");
   assert.equal(persona({ ...riga, profilo: { ...riga.profilo, data_nascita: "2010-01-01" }, questionario: q }, LUNEDI).motivo, "senza_data_nascita");
   assert.equal(persona({ ...riga, filtri: { ...riga.filtri, consenso_cerco_il: null }, questionario: q }, LUNEDI).motivo, "filtri_incompleti");

@@ -9,8 +9,9 @@ import { STANZA, FUSO, coppia, componi, settimanaStanza, oraDiRoma, costoStanza,
 import { areaDi } from "./aree.js";
 import { questionarioCompleto } from "./questionario.js";
 
-// Passo finale dell'iscrizione nella web app (profilo completo).
-export const PASSO_COMPLETO = 11;
+// Passo finale dell'iscrizione nella web app (profilo completo): «Fatto» è il passo 10 dell'app v4 (11 voci, da 0 a 10).
+// I profili salvati prima al passo 11 restano completi (30/11: con «=== 11» nessuno entrava più nelle stanze).
+export const PASSO_COMPLETO = 10;
 
 // Nome della città come chiave di confronto: «  Reggio nell'Emilia » e «reggio nell’emilia» sono la stessa città.
 export function chiaveCitta(citta) {
@@ -43,7 +44,7 @@ export function questionarioInVigore(righe, apertura) {
 
 // Da righe di profili + filtri + questionario a «persona» per api/stanze.js, oppure il motivo per cui non entra.
 export function persona({ profilo, filtri, questionario }, apertura, stanzePrecedenti = 0) {
-  if (!profilo || profilo.passo !== PASSO_COMPLETO) return { motivo: "profilo_incompleto" };
+  if (!profilo || !Number.isInteger(profilo.passo) || profilo.passo < PASSO_COMPLETO) return { motivo: "profilo_incompleto" };
   if (!profilo.data_nascita) return { motivo: "senza_data_nascita" }; // requisito 2 del CISO
   const eta = etaAl(profilo.data_nascita, apertura);
   if (eta === null || eta < 18) return { motivo: "senza_data_nascita" };

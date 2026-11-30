@@ -389,7 +389,7 @@ insert into auth.users (id, email) values
   ('1c1c1c1c-1c1c-4c1c-8c1c-1c1c1c1c1c1c', 'z3@example.com'), ('1d1d1d1d-1d1d-4d1d-8d1d-1d1d1d1d1d1d', 'z4@example.com');
 insert into public.profili (id, nome, data_nascita, provincia, mi_presento_come, passo) values
   ('1a1a1a1a-1a1a-4a1a-8a1a-1a1a1a1a1a1a', 'Ada', '1993-03-03', 'MI', 'donna', 11),
-  ('1b1b1b1b-1b1b-4b1b-8b1b-1b1b1b1b1b1b', 'Bruno', '1991-01-01', 'MB', 'uomo', 11),
+  ('1b1b1b1b-1b1b-4b1b-8b1b-1b1b1b1b1b1b', 'Bruno', '1991-01-01', 'MB', 'uomo', 10), -- 10 = «Fatto» dell'app v4
   ('1c1c1c1c-1c1c-4c1c-8c1c-1c1c1c1c1c1c', 'Ciro', '1991-01-01', 'NO', 'uomo', 11),
   ('1d1d1d1d-1d1d-4d1d-8d1d-1d1d1d1d1d1d', 'Duilio', '1991-01-01', 'RM', 'uomo', 5);
 insert into public.filtri (utente_id, cerco, consenso_cerco_il, consenso_versione_informativa, eta_min, eta_max, raggio) values
