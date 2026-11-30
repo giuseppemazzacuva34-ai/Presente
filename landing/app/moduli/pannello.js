@@ -256,6 +256,22 @@ export function vociBuche(righe) {
   });
 }
 
+// #6 «Foto non sue»: chi ha due «No» a «Le foto erano davvero sue?» da persone diverse e non entra in nuove stanze
+// finché chi decide non segna la verifica. 7 giorni per la foto (solo da mostrare). Mai chi ha risposto «No».
+export function vociControlliFoto(righe, adesso = new Date()) {
+  if (!Array.isArray(righe)) return [];
+  return righe.filter((r) => r && UUID.test(r.persona || "")).map((r) => {
+    const tua = r.tua === true;
+    return {
+      persona: r.persona,
+      titolo: `${nome(r.nome) || "Senza nome"}: due «No» a «Le foto erano davvero sue?»`,
+      scade: tempoCheResta(r.scade_il, adesso),
+      puoiVerificare: !tua,
+      nota: tua ? "Il controllo è tuo: lo chiude un'altra persona." : "",
+    };
+  });
+}
+
 export function creaPannello({ token, fetch: f = globalThis.fetch }) {
   async function chiama(percorso, corpo) {
     const t = await Promise.resolve().then(token).catch(() => null);
@@ -354,6 +370,15 @@ export function creaPannello({ token, fetch: f = globalThis.fetch }) {
       if (!UUID.test(id || "")) return { ok: false, motivo: "id" };
       if (!["accolta", "respinta"].includes(esito)) return { ok: false, motivo: "esito" };
       const d = await chiama("/buca", { id, esito });
+      return d.ok ? { ok: true } : { ok: false, motivo: d.motivo || "riprova" };
+    },
+    async controlliFoto() {
+      const d = await chiama("/controlli_foto");
+      return d.ok ? { ok: true, controlli: Array.isArray(d.controlli) ? d.controlli : [] } : d;
+    },
+    async verificaFoto({ persona }) {
+      if (!UUID.test(persona || "")) return { ok: false, motivo: "id" };
+      const d = await chiama("/verifica_foto", { id: persona });
       return d.ok ? { ok: true } : { ok: false, motivo: d.motivo || "riprova" };
     },
   };

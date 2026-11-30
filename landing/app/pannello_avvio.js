@@ -3,7 +3,7 @@
 // pagina mostra solo ciò che il Worker restituisce. Ogni testo entra con textContent, mai come HTML.
 import { creaAccesso } from "/app/moduli/accesso.js";
 import { creaPannello, vociCoda, schedaLeggibile, AZIONI_PANNELLO, REGOLE_PANNELLO, MASSIMO_MOTIVO_DECISIONE, vociRicorsi, ESITI_RICORSO_PANNELLO, vociUscite,
-  vociContestazioni, ESITI_CONTESTAZIONE_PANNELLO, vociBuche, esitiBuca }
+  vociContestazioni, ESITI_CONTESTAZIONE_PANNELLO, vociBuche, esitiBuca, vociControlliFoto }
   from "/app/moduli/pannello.js";
 
 const radice = document.getElementById("pannello");
@@ -23,6 +23,8 @@ const MESSAGGI = {
   propria: "Decisione non salvata: la contestazione è tua, la decide un'altra persona.",
   non_ancora: "Decisione non salvata: la finestra del check-in non è ancora finita.",
   in_attesa_d156: "Decisione non salvata: per questa buca non c'è nulla da restituire (forse è già stata sistemata).",
+  nessun_controllo: "Non salvato: questa persona non è più in controllo.",
+  propria_foto: "Non salvato: il controllo è tuo, lo chiude un'altra persona.",
   seconda_volta_contatti: "Decisione non salvata: è la seconda volta in 6 mesi che chiede contatti prima della porta. Scegli «Sospensione 7 giorni».",
 };
 
@@ -84,7 +86,8 @@ async function mostraCoda(p) {
       h("button", { type: "button", class: "bottone-secondario", onclick: () => mostraRicorsi(p), testo: "Ricorsi in attesa" }),
       h("button", { type: "button", class: "bottone-secondario", onclick: () => mostraUscite(p), testo: "Perché si lascia la stanza" }),
       h("button", { type: "button", class: "bottone-secondario", onclick: () => mostraContestazioni(p), testo: "Contestazioni dei no" }),
-      h("button", { type: "button", class: "bottone-secondario", onclick: () => mostraBuche(p), testo: "«Ero lì» e «Non riesco»" })),
+      h("button", { type: "button", class: "bottone-secondario", onclick: () => mostraBuche(p), testo: "«Ero lì» e «Non riesco»" }),
+      h("button", { type: "button", class: "bottone-secondario", onclick: () => mostraControlliFoto(p), testo: "Foto non sue" })),
   );
 }
 
@@ -327,5 +330,42 @@ function moduloBuca(p, v, i) {
     avvisa("Decisione sulla buca salvata.");
   } },
   h("label", { for: `esito-buca-${i}`, testo: "Decisione" }), esito,
+  errore, invia);
+}
+
+// #6 «Foto non sue» (spec v1, «Casi limite»; D51 A): chi ha due «No» a «Le foto erano davvero sue?» da persone
+// diverse non entra in nuove stanze finché chi decide non segna la verifica. Mai chi ha risposto «No» né l'incontro.
+async function mostraControlliFoto(p) {
+  avvisa("");
+  const r = await p.controlliFoto();
+  if (!r.ok) { avvisa(MESSAGGI[r.motivo] || MESSAGGI.riprova); return; }
+  const voci = vociControlliFoto(r.controlli);
+  mostra(
+    h("h1", { testo: "Foto non sue" }),
+    h("p", { class: "sottotitolo", testo: voci.length
+      ? `${voci.length} in controllo: non entrano in nuove stanze finché non segni la verifica. Chi ha risposto «No» non si vede.`
+      : "Nessuna persona in controllo foto." }),
+    h("ul", { class: "coda" }, voci.map((v) => h("li", { class: "voce-coda" },
+      h("h2", { testo: v.titolo }),
+      v.scade ? h("p", { class: "nota", testo: `Tempo per la foto: ${v.scade}` }) : null,
+      v.puoiVerificare ? moduloVerificaFoto(p, v) : h("p", { class: "nota", testo: v.nota })))),
+    h("div", { class: "azioni" },
+      h("button", { type: "button", class: "bottone-secondario", onclick: () => mostraCoda(p), testo: "Torna alle segnalazioni" }),
+      h("button", { type: "button", class: "bottone-secondario", onclick: () => mostraControlliFoto(p), testo: "Aggiorna" })),
+  );
+}
+
+function moduloVerificaFoto(p, v) {
+  const errore = h("p", { class: "errore", role: "alert" });
+  const invia = h("button", { type: "submit", class: "bottone", testo: "Segna come verificata" });
+  return h("form", { class: "corpo", onsubmit: async (e) => {
+    e.preventDefault();
+    invia.disabled = true;
+    const fatto = await p.verificaFoto({ persona: v.persona });
+    invia.disabled = false;
+    if (!fatto.ok) { errore.textContent = MESSAGGI[fatto.motivo === "propria" ? "propria_foto" : fatto.motivo] || MESSAGGI.riprova; return; }
+    await mostraControlliFoto(p);
+    avvisa("Verifica salvata: può di nuovo entrare nelle stanze.");
+  } },
   errore, invia);
 }
