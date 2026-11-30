@@ -1,7 +1,8 @@
 // Promemoria dell'incontro (issue #6, spec v1 del CPO del 3/11, passo 5: «Il giorno prima alle 18:00 e 2 ore prima»,
 // testo «Domani alle <ora> incontri <nome> · <locale>»). Linea «sviluppatore-b».
 // Solo il calcolo: quale promemoria tocca adesso e con quale testo. Non manda niente, non salva, non scrive log.
-// Serve qualunque sia la scelta di D157 (riga nell'app, elenco nel pannello o email); il Worker può importarlo.
+// D157 A (Giuseppe, 30/11): nella beta niente email; lo usa la riga in cima a «I vostri incontri» (vostri_incontri.js),
+// mentre il calendario ha i suoi due promemoria nel file .ics (calendario_incontro.js).
 // Scelte tecniche: tutto in ora di Roma (anche col cambio d'ora); il promemoria del giorno prima vale dalle 18:00
 // a mezzanotte di quel giorno (dopo mezzanotte «Domani» sarebbe falso), quello delle 2 ore fino all'ora dell'incontro.
 // Si leggono solo orario, nome e luogo: qualunque altro campo viene ignorato.
