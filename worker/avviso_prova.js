@@ -19,6 +19,31 @@ export const TESTO_PROVA = Object.freeze({
   ].join("\n"),
 });
 
+// Esito della prova in D1 (richiesta del Coordinatore del 1/12: i log del Worker non restano salvati).
+// Solo minuto della prova, esito, codice HTTP e codice d'errore di Brevo (es. «unauthorized»): mai indirizzi, testi o messaggi.
+const SCHEMA_ESITI = "CREATE TABLE IF NOT EXISTS esiti_prova_avvisi (minuto TEXT NOT NULL, esito TEXT NOT NULL, http INTEGER NOT NULL, codice TEXT NOT NULL, il TEXT NOT NULL DEFAULT (datetime('now')))";
+const SALVA_ESITO = "INSERT INTO esiti_prova_avvisi (minuto, esito, http, codice) VALUES (?, ?, ?, ?)";
+const soloCodice = (v) => String(v || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 40);
+
+async function salvaEsito(env, minuto, esito, http = 0, codice = "") {
+  if (!env.DB) return;
+  try {
+    await env.DB.prepare(SCHEMA_ESITI).run();
+    await env.DB.prepare(SALVA_ESITO).bind(minuto, esito, http, soloCodice(codice)).run();
+  } catch (e) {
+    console.error("avviso di prova: esito non salvato", e && e.name);
+  }
+}
+
+async function codiceBrevo(r) {
+  try {
+    const j = await r.json();
+    return j && typeof j.code === "string" ? j.code : "";
+  } catch {
+    return "";
+  }
+}
+
 // quando: ms dell'evento del cron. Restituisce { esito: "spento" | "segreti_mancanti" | "spedito" | "errore" }.
 export async function avvisoDiProva(env, quando, f = fetch) {
   const prova = env && typeof env.AVVISO_PROVA === "string" ? env.AVVISO_PROVA.trim() : "";
@@ -26,6 +51,7 @@ export async function avvisoDiProva(env, quando, f = fetch) {
   if (Math.floor(quando / 60000) !== Math.floor(Date.parse(prova.replace("Z", ":00Z")) / 60000)) return { esito: "spento" };
   if (!env.BREVO_API_KEY || !env.EMAIL_SICUREZZA) {
     console.error("avviso di prova: segreti mancanti");
+    await salvaEsito(env, prova, "segreti_mancanti");
     return { esito: "segreti_mancanti" };
   }
   try {
@@ -37,12 +63,15 @@ export async function avvisoDiProva(env, quando, f = fetch) {
     });
     if (!r.ok) {
       console.error(`avviso di prova: brevo risposta ${r.status}`);
+      await salvaEsito(env, prova, "errore", r.status, await codiceBrevo(r));
       return { esito: "errore" };
     }
     console.log("avviso di prova: spedito");
+    await salvaEsito(env, prova, "spedito", r.status);
     return { esito: "spedito" };
   } catch (e) {
     console.error("avviso di prova: errore", e && e.name);
+    await salvaEsito(env, prova, "errore", 0, e && e.name);
     return { esito: "errore" };
   }
 }
