@@ -7,9 +7,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pulsantiStanza } from "../api/pulsanti.js";
 import { datiPerPulsanti } from "../api/dati_chiamata.js";
+import { datiSuggerimentiDb } from "../api/dati_suggerimenti.js";
 import { chiamataApi, PERCORSO_CHIAMATA } from "../worker/chiamata_api.js";
 import { oraDiRoma } from "../api/stanze.js";
 import { TESTI_PULSANTE } from "../api/chiamate.js";
+import { TEMI } from "../api/questionario.js";
 
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
@@ -180,4 +182,98 @@ test("GET /pulsanti: POST non va, database giù → 503 riprova, spento senza AC
   assert.equal((await chiamataApi(get(PERCORSO_CHIAMATA + "/pulsanti"), { ...ENV_W, ACCESSO_APP: "no" }, auth, op)).status, 404);
   const rotto = { pulsantiStanza: async () => { throw new Error("x"); } };
   assert.equal((await chiamataApi(get(PERCORSO_CHIAMATA + "/pulsanti"), ENV_W, auth, rotto)).status, 503);
+});
+
+// #380 spec v1 punto 2: «ordine» = l'ordine dei suggerimenti di oggi per la stanza viva. Solo se il server ha i dati
+// dei suggerimenti; mai chi è sospeso o in un blocco; il questionario resta sul server (al telefono solo id).
+const Q_A = { versione: "v1", importanza: Object.fromEntries(Object.keys(TEMI).map((t) => [t, 3])),
+  risposte: { 1: [0, 1], 2: 1, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0, 10: 0, 11: 0, 12: 0, 13: [0, 1], 14: 0, 15: [0, 1, 2] } };
+const Q_LONTANO = { versione: "v1", importanza: Q_A.importanza,
+  risposte: { 1: [2, 3], 2: 5, 3: 2, 4: 2, 5: 2, 6: 2, 7: 1, 8: 2, 9: 2, 10: 1, 11: 2, 12: 1, 13: [2, 3], 14: 1, 15: [3, 4, 5] } };
+
+function conSuggerimenti(extra = {}, sugg = {}) {
+  const d = finti(extra);
+  d.datiSuggerimenti = async (q) => {
+    d.chiestiSugg = q;
+    return { ok: true, questionari: new Map([[A, Q_A], [B, Q_LONTANO], [C, Q_A], [D, Q_LONTANO], [E, Q_LONTANO]]), risposte: [], ...sugg };
+  };
+  return d;
+}
+
+test("ordine: affinità più alta prima, poi gli altri; mai per sé", async () => {
+  const d = conSuggerimenti();
+  const r = await pulsantiStanza({ per: A, adesso: ADESSO }, d);
+  assert.equal(r.ordine[0], C);
+  assert.deepEqual([...r.ordine].sort(), [B, C, D, E].sort());
+  assert.equal(d.chiestiSugg.chi, A);
+});
+
+test("ordine: il sì reciproco fa salire, 3 chiamate fanno scendere in fondo", async () => {
+  const inizio = oraDiRoma(2026, 11, 9, 20).toISOString();
+  const d = conSuggerimenti(
+    { dati: { chiamate: [{ chi: A, con: D, inizio, durata: 300 }, ...tre(A, C)] } },
+    { risposte: [
+      { utente_id: A, chiamata_chi: A, chiamata_inizio: inizio, risposta: "si", aggiornata_il: inizio },
+      { utente_id: D, chiamata_chi: A, chiamata_inizio: inizio, risposta: "si", aggiornata_il: inizio },
+    ] },
+  );
+  const r = await pulsantiStanza({ per: A, adesso: ADESSO }, d);
+  assert.equal(r.ordine[0], D);
+  assert.equal(r.ordine.at(-1), C);
+});
+
+test("ordine: niente sospesi né blocchi; senza dati dei suggerimenti nessun ordine, i pulsanti restano", async () => {
+  const d = conSuggerimenti({ dati: { sospesi: new Set([B]), blocchi: [{ chi: E, bloccato: A }] } });
+  const r = await pulsantiStanza({ per: A, adesso: ADESSO }, d);
+  assert.deepEqual([...r.ordine].sort(), [C, D].sort());
+  const giu = finti();
+  giu.datiSuggerimenti = async () => null;
+  const r2 = await pulsantiStanza({ per: A, adesso: ADESSO }, giu);
+  assert.equal(r2.ok, true);
+  assert.equal("ordine" in r2, false);
+});
+
+test("ordine: chi è sospeso non riceve nessun ordine", async () => {
+  const d = conSuggerimenti({ dati: { sospesi: new Set([A]) } });
+  const r = await pulsantiStanza({ per: A, adesso: ADESSO }, d);
+  assert.equal("ordine" in r, false);
+});
+
+test("GET /pulsanti: «ordine» passa solo con id validi, senza doppioni, mai altri campi", async () => {
+  const op = { pulsantiStanza: async () => ({ ok: true, pulsanti: [], chiamate: [], ordine: [C, "rotto", B, C, { id: D }, E] }) };
+  const r = await chiamataApi(get(PERCORSO_CHIAMATA + "/pulsanti"), ENV_W, auth, op);
+  assert.deepEqual(await r.json(), { ok: true, pulsanti: [], chiamate: [], ordine: [C, B, E] });
+});
+
+test("datiSuggerimentiDb: questionari in vigore all'apertura e risposte sì/no della stanza, solo server", async () => {
+  const { f, chieste } = finto([
+    ["/questionario?", [
+      { utente_id: A, in_vigore_dal: "2026-11-02T08:00:00+00:00", versione: "v1", risposte: { 1: [0, 1] }, importanza: {} },
+      { utente_id: A, in_vigore_dal: "2026-11-16T08:00:00+00:00", versione: "v1", risposte: { 1: [2, 3] }, importanza: {} },
+      { utente_id: B, in_vigore_dal: "2026-11-02T08:00:00+00:00", versione: "v1", risposte: { 2: 1 }, importanza: {} },
+      { utente_id: "rotto", in_vigore_dal: "2026-11-02T08:00:00+00:00", versione: "v1", risposte: {}, importanza: {} },
+    ]],
+    ["/richiameresti?", [
+      { utente_id: A, chiamata_chi: A, chiamata_inizio: "2026-11-09T19:00:00+00:00", risposta: "si", aggiornata_il: "2026-11-09T19:16:00+00:00", extra: 1 },
+    ]],
+  ]);
+  const r = await datiSuggerimentiDb(ENV, { stanza: STANZA, chi: A, membri: [A, B, "rotto"] }, f);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.questionari.get(A).risposte, { 1: [0, 1] });
+  assert.deepEqual(r.questionari.get(B).risposte, { 2: 1 });
+  assert.equal(r.questionari.has("rotto"), false);
+  assert.deepEqual(r.risposte, [{ utente_id: A, chiamata_chi: A, chiamata_inizio: "2026-11-09T19:00:00+00:00", risposta: "si", aggiornata_il: "2026-11-09T19:16:00+00:00" }]);
+  const testo = chieste.map((c) => c.url).join("\n");
+  assert.ok(testo.includes(`questionario?utente_id=in.(${A},${B})&select=utente_id,in_vigore_dal,versione,risposte,importanza`));
+  assert.ok(testo.includes(`richiameresti?stanza_id=eq.${S}&risposta=in.(si,no)&select=utente_id,chiamata_chi,chiamata_inizio,risposta,aggiornata_il`));
+  assert.ok(chieste.every((c) => c.init.headers.authorization === "Bearer chiave-server"));
+});
+
+test("datiSuggerimentiDb: una lettura che non va → null; id sbagliati → nessuna lettura", async () => {
+  const { f } = finto([["/richiameresti?", new Error("rete")]]);
+  assert.equal(await datiSuggerimentiDb(ENV, { stanza: STANZA, chi: A, membri: [A, B] }, f), null);
+  const vuoto = finto([]);
+  assert.equal(await datiSuggerimentiDb(ENV, { stanza: STANZA, chi: "x", membri: [A] }, vuoto.f), null);
+  assert.equal(await datiSuggerimentiDb({}, { stanza: STANZA, chi: A, membri: [A] }, vuoto.f), null);
+  assert.equal(vuoto.chieste.length, 0);
 });

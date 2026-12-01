@@ -287,18 +287,63 @@ export function costoStanza(stanzePrecedenti, formata) {
 // Mai mostrato a nessuno. A parità, ordine stabile per il giorno (cambia da un giorno all'altro, sempre uguale nello stesso giorno).
 // altri: [{ id, affinita, chiamate, richiamerei: { mio: true|false|null, suo: true|false|null } }]
 export const BONUS_SI_RECIPROCO = 30;
+// Ordine stabile per il giorno: uguale tutto il giorno, diverso da un giorno all'altro.
+function mescolaDelGiorno(giorno, id) {
+  let h = 2166136261;
+  for (const c of `${giorno}|${id}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
 export function suggerimenti(altri, giorno, quanti = 2) {
-  const mescola = (id) => {
-    let h = 2166136261;
-    for (const c of `${giorno}|${id}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-    return h >>> 0;
-  };
+  const mescola = (id) => mescolaDelGiorno(giorno, id);
   return altri
     .filter((a) => (a.chiamate || 0) < 3 && a.richiamerei?.mio !== false)
     .map((a) => ({ id: a.id, punti: (a.affinita ?? 0) + (a.richiamerei?.mio === true && a.richiamerei?.suo === true ? BONUS_SI_RECIPROCO : 0), ordine: mescola(a.id) }))
     .sort((x, y) => y.punti - x.punti || x.ordine - y.ordine)
     .slice(0, quanti)
     .map((a) => a.id);
+}
+
+// Ordine di oggi di TUTTE le altre persone (#380 punto 2: dentro ogni gruppo della stanza viva): prima chi
+// suggerimenti() propone, nel suo ordine; poi chi ne è escluso (3 chiamate, il mio «no») in ordine stabile del giorno.
+// Nessuno sparisce: l'ordine non dice mai perché. Il diario non entra (nessun campo letto oltre a quelli di suggerimenti()).
+export function ordineDelGiorno(altri, giorno) {
+  const lista = Array.isArray(altri) ? altri : [];
+  const primi = suggerimenti(lista, giorno, lista.length);
+  const dentro = new Set(primi);
+  const resto = lista.filter((a) => !dentro.has(a.id))
+    .map((a) => ({ id: a.id, ordine: mescolaDelGiorno(giorno, a.id) }))
+    .sort((x, y) => x.ordine - y.ordine)
+    .map((a) => a.id);
+  return [...primi, ...resto];
+}
+
+// «La richiameresti?» di una stanza → Map altra persona → { mio, suo }: l'ultima risposta sì/no di ciascun verso
+// sulle chiamate tra «per» e l'altra persona («salta» e risposte vuote non contano). Solo per il server.
+// chiamate: [{ chi, con, inizio }] · risposte: [{ utente_id, chiamata_chi, chiamata_inizio, risposta, aggiornata_il }]
+export function richiamereiDa({ per, chiamate = [], risposte = [] }) {
+  const conChi = new Map();
+  for (const c of chiamate) {
+    if (c.chi !== per && c.con !== per) continue;
+    conChi.set(`${c.chi}|${new Date(c.inizio).getTime()}`, c.chi === per ? c.con : c.chi);
+  }
+  const ultime = new Map();
+  for (const r of risposte) {
+    if (r.risposta !== "si" && r.risposta !== "no") continue;
+    const altra = conChi.get(`${r.chiamata_chi}|${new Date(r.chiamata_inizio).getTime()}`);
+    if (!altra || (r.utente_id !== per && r.utente_id !== altra)) continue;
+    const verso = r.utente_id === per ? "mio" : "suo";
+    const chiave = `${altra}|${verso}`;
+    const t = new Date(r.aggiornata_il).getTime() || 0;
+    const prima = ultime.get(chiave);
+    if (!prima || t >= prima.t) ultime.set(chiave, { altra, verso, si: r.risposta === "si", t });
+  }
+  const esito = new Map();
+  for (const { altra, verso, si } of ultime.values()) {
+    const x = esito.get(altra) || { mio: null, suo: null };
+    x[verso] = si;
+    esito.set(altra, x);
+  }
+  return esito;
 }
 
 // Affinità del questionario per il lavoro del lunedì: la stessa funzione testata nella #2 (spec v1.1).

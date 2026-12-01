@@ -6,13 +6,16 @@
 // mai una riga: l'altra persona non deve scoprire una sospensione o un blocco (#7 spec v1.1).
 // Nulla di rete qui: tutto arriva da `d` (il Worker passa i pezzi veri, i test quelli finti).
 
-import { puoChiamare, chiamateTra, CHIAMATA } from "./chiamate.js";
+import { puoChiamare, chiamateTra, giornoDiRoma, CHIAMATA } from "./chiamate.js";
+import { ordineDelGiorno, richiamereiDa, affinitaDaQuestionari } from "./stanze.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const NESSUNO = Object.freeze({ fascia: null, pausa: null, soloConPermesso: false });
 
 // d: { stanzaDi(chi, adesso), datiPerPulsanti({ stanza, chi }) → { ok, membri, chiamate, blocchi, profili: Map,
-//      permessi: Set (chi ha dato il permesso a «per»), sospesi: Set }, centralino(idStanza) → { linea(id) } }
+//      permessi: Set (chi ha dato il permesso a «per»), sospesi: Set }, centralino(idStanza) → { linea(id) },
+//      datiSuggerimenti?({ stanza, chi, membri }) → { ok, questionari: Map id → questionario in vigore, risposte: righe di
+//      «la richiameresti?» della stanza } | null }
 export async function pulsantiStanza({ per, adesso }, d) {
   if (!UUID.test(per || "")) return { ok: false, motivo: "dati" };
   const stanza = await d.stanzaDi(per, adesso);
@@ -48,5 +51,22 @@ export async function pulsantiStanza({ per, adesso }, d) {
       if (n > 0) chiamate.push({ id: verso, n });
     }
   }
-  return { ok: true, pulsanti, chiamate };
+  const esito = { ok: true, pulsanti, chiamate };
+  // Ordine dei suggerimenti di oggi (#380 punto 2, #3): solo id, mai punteggi. Se i dati non arrivano l'ordine manca
+  // e la stanza resta com'è: i pulsanti non dipendono da questo.
+  if (d.datiSuggerimenti && !dati.sospesi.has(per)) {
+    const sugg = await d.datiSuggerimenti({ stanza, chi: per, membri: dati.membri });
+    if (sugg && sugg.ok) {
+      const affinita = affinitaDaQuestionari(sugg.questionari || new Map());
+      const richiamerei = richiamereiDa({ per, chiamate: dati.chiamate, risposte: sugg.risposte || [] });
+      const visibili = altri.filter((id) => !fuori(id)).map((id) => ({
+        id,
+        affinita: affinita({ id: per }, { id }),
+        chiamate: chiamateTra({ chi: per, verso: id, stanza, chiamate: dati.chiamate }),
+        richiamerei: richiamerei.get(id) || { mio: null, suo: null },
+      }));
+      esito.ordine = ordineDelGiorno(visibili, giornoDiRoma(adesso));
+    }
+  }
+  return esito;
 }
