@@ -143,3 +143,25 @@ test("D159: collegato nella home (flusso.js passa gli avvisi letti)", async () =
   assert.match(flusso, /vostri\.avvisi = r\.avvisi/);
   assert.match(flusso, /avvisi: vostri\.avvisi/);
 });
+
+// D159: con l'app aperta, nelle ore dell'incontro l'elenco si rilegge ogni minuto, così «è già lì» e «in ritardo»
+// arrivano senza chiudere e riaprire. Da 2 ore prima a 90 minuti dopo l'ora (fine del check-in col ritardo più lungo).
+test("D159: rilettura solo vicino all'ora di un incontro confermato", async () => {
+  const { serveRilettura, RILEGGI_OGNI_MS } = await import("../landing/app/moduli/vostri_incontri.js");
+  assert.equal(RILEGGI_OGNI_MS, 60000);
+  const dati = [{ nome: "Marta", orario: "2026-12-03T19:30:00Z", luogo: "Caffè Prova" }];
+  assert.equal(serveRilettura(dati, new Date("2026-12-03T17:00:00Z")), false);
+  assert.equal(serveRilettura(dati, new Date("2026-12-03T17:31:00Z")), true);
+  assert.equal(serveRilettura(dati, new Date("2026-12-03T20:59:00Z")), true);
+  assert.equal(serveRilettura(dati, new Date("2026-12-03T21:01:00Z")), false);
+  assert.equal(serveRilettura([], new Date("2026-12-03T19:30:00Z")), false);
+  assert.equal(serveRilettura([{ orario: "ieri" }], new Date("2026-12-03T19:30:00Z")), false);
+});
+
+test("D159: la home rilegge l'elenco ogni minuto solo quando serve, con un solo timer", async () => {
+  const { readFileSync } = await import("node:fs");
+  const flusso = readFileSync(new URL("../landing/app/moduli/flusso.js", import.meta.url), "utf8");
+  assert.match(flusso, /serveRilettura\(vostri\.promemoria\)/);
+  assert.match(flusso, /if \(!vostri\.timer/);
+  assert.match(flusso, /RILEGGI_OGNI_MS/);
+});

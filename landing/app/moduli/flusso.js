@@ -33,7 +33,7 @@ import { vistaAvvisiPorte } from "./avvisi_porte.js";
 import { TESTI_AIUTO, DOMANDE_FREQUENTI, moduloScrivici, corpoScrivici, confermaScrivici, contatore as contatoreAiuto, filtraDomande, testoErroreAiuto, statoMessaggio } from "./aiuto.js";
 import { vistaIncontro } from "./incontro.js";
 import { vistaValutazione } from "./valutazione.js";
-import { vistaVostriIncontri } from "./vostri_incontri.js";
+import { vistaVostriIncontri, serveRilettura, RILEGGI_OGNI_MS } from "./vostri_incontri.js";
 import { settimanaHome, vistaSettimanaHome, vistaCerchioHome, vistaIngressoHome, TESTI_SETTIMANA } from "./settimana_home.js";
 import { vistaSeraFilo } from "./filo_domenica.js"; // schermata 36 del Filo (#360, linea C)
 import { vistaStanzaFilo } from "./filo_lunedi.js"; // schermata 18 del Filo (#360, linea C)
@@ -1814,7 +1814,7 @@ function aggiungi(el, ...figli) {
 let vostriIncontri = null;
 let incontroVostro = null;
 let valutazioneVostra = null;
-const vostri = { chiesti: false, righe: [], promemoria: [], avvisi: [] };
+const vostri = { chiesti: false, righe: [], promemoria: [], avvisi: [], timer: null };
 export function incontroCambiato() {
   disegna();
 }
@@ -1823,6 +1823,10 @@ function bloccoVostriIncontri() {
   if (!vostri.chiesti) {
     vostri.chiesti = true;
     vostriIncontri.leggi().then((r) => { if (r && r.ok) { vostri.righe = r.righe; vostri.promemoria = r.promemoria || []; vostri.avvisi = r.avvisi || []; disegna(); } }).catch(() => {});
+  }
+  // D159: vicino all'ora dell'incontro si rilegge ogni minuto (un solo timer), così gli avvisi arrivano ad app aperta.
+  if (!vostri.timer && serveRilettura(vostri.promemoria)) {
+    vostri.timer = setTimeout(() => { vostri.timer = null; vostri.chiesti = false; disegna(); }, RILEGGI_OGNI_MS);
   }
   return vistaVostriIncontri(h, vostri.righe, { apri: (porta, opz) => { incontroVostro.apri(porta, opz).catch(() => {}); },
     promemoria: vostri.promemoria, avvisi: vostri.avvisi }); // D157 A: promemoria; D159: avvisi dell'altra persona

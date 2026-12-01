@@ -86,6 +86,21 @@ export function avvisiIncontri(incontri) {
 }
 const iniziale = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
+// D159: con l'app aperta, vicino all'ora di un incontro confermato l'elenco si rilegge ogni minuto (avvisi «è già lì» e
+// «in ritardo» senza riaprire l'app). Finestra: da 2 ore prima a 90 minuti dopo (check-in fino a 30 minuti dopo, più
+// il ritardo massimo di 30, più margine). dati: quelli di datiPromemoria (solo confermati).
+export const RILEGGI_OGNI_MS = 60 * 1000;
+const PRIMA_MS = 120 * 60 * 1000;
+const DOPO_MS = 90 * 60 * 1000;
+export function serveRilettura(dati, adesso = new Date()) {
+  if (!Array.isArray(dati)) return false;
+  const ora = new Date(adesso).getTime();
+  return dati.some((p) => {
+    const t = p && typeof p.orario === "string" ? new Date(p.orario).getTime() : NaN;
+    return Number.isFinite(t) && ora >= t - PRIMA_MS && ora <= t + DOPO_MS;
+  });
+}
+
 export function creaVostriIncontri({ token, fetch: f = globalThis.fetch }) {
   return {
     // { ok: true, righe } oppure { ok: false, motivo: "accesso" | "rete" | "lettura" }.
