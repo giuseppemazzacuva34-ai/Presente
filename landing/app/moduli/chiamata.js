@@ -89,7 +89,12 @@ export function creaChiamata({ token, fetch: f = globalThis.fetch, attesa = ATTE
       if (dati.segnala === true) fine.segnala = true;
       if (passo === "dopo") return { ok: true, dopo: dati.dopo && typeof dati.dopo === "object" ? dati.dopo : null };
       if (passo === "richiameresti") return { ok: true, salvata: dati.salvata === true };
-      if (passo === "pulsanti") return { ok: true, pulsanti: pulsantiPuliti(dati.pulsanti), chiamate: chiamatePulite(dati.chiamate) };
+      if (passo === "pulsanti") {
+        const esito = { ok: true, pulsanti: pulsantiPuliti(dati.pulsanti), chiamate: chiamatePulite(dati.chiamate) };
+        // Ordine dei suggerimenti di oggi (#380 punto 2): solo id validi, una volta sola; assente se il server non lo dà.
+        if (Array.isArray(dati.ordine)) esito.ordine = [...new Set(dati.ordine.filter((id) => typeof id === "string" && UUID.test(id)))];
+        return esito;
+      }
       return fine;
     } catch {
       return { ok: false, motivo: "riprova" };

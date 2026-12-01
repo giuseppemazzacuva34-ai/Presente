@@ -42,6 +42,7 @@ export function creaTelefono({ compagni, linea, chiamata, voce, diario = null, s
     numero: null, // { altra, n }: quale chiamata con quella persona è questa (design v4, schermata 31)
     testi: new Map(), // id → testo sul pulsante «Chiama» disattivato (spec v1.3 § 2, 3c-5b-2b)
     conteggi: new Map(), // id → chiamate fatte insieme nella settimana, da 1 a 3 («chiamate N di 3», #380)
+    ordine: new Map(), // id → posto nell'ordine dei suggerimenti di oggi (#380 punto 2); vuota = ordine della stanza
     vista: null, nascondiFinita: false,
     voceAttiva: false, muto: false, riconnetti: false,
     visibileDal: null, ascoltoInCorso: false, ultimoAscolto: 0,
@@ -60,6 +61,7 @@ export function creaTelefono({ compagni, linea, chiamata, voce, diario = null, s
       if (r && r.ok && Array.isArray(r.pulsanti)) {
         s.testi = new Map(r.pulsanti.map((x) => [x.id, x.testo]));
         s.conteggi = new Map((Array.isArray(r.chiamate) ? r.chiamate : []).map((x) => [x.id, x.n]));
+        if (Array.isArray(r.ordine)) s.ordine = new Map(r.ordine.map((id, i) => [id, i]));
         avvisa();
       }
     }, () => { /* nessun testo: restano «Chiama» */ }).finally(() => { pulsantiInCorso = false; });
@@ -330,7 +332,7 @@ export function creaTelefono({ compagni, linea, chiamata, voce, diario = null, s
           chiusa: s.chiusa,
           info: s.info,
           // Stanza chiusa: schede in sola lettura, nessun pulsante Chiama (né etichetta).
-          persone: s.persone.map((p) => {
+          persone: inOrdine(s.persone, s.ordine).map((p) => {
             const sc = schedaCompagno(p, { inChiamata: occupato, testo: s.testi.get(p.id) });
             const chiamate = s.conteggi.get(p.id) || 0;
             return s.chiusa ? { id: p.id, ...sc, chiama: false, etichetta: "", descrizione: sc.titolo, chiamate } : { id: p.id, ...sc, chiamate };
@@ -357,4 +359,12 @@ export function creaTelefono({ compagni, linea, chiamata, voce, diario = null, s
       return JSON.stringify({ ...m, schermo: sc });
     },
   };
+}
+
+// Le persone nell'ordine dei suggerimenti di oggi (#380 punto 2): prima chi è nell'ordine del server, poi gli altri
+// nell'ordine della stanza. Ordinamento stabile, l'elenco non si modifica.
+function inOrdine(persone, ordine) {
+  if (!ordine || !ordine.size) return persone;
+  const posto = (p, i) => (ordine.has(p.id) ? ordine.get(p.id) : ordine.size + i);
+  return persone.map((p, i) => [p, posto(p, i)]).sort((a, b) => a[1] - b[1]).map(([p]) => p);
 }

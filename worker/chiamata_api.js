@@ -12,7 +12,7 @@
 //   POST /app/api/chiamata/carta    {}          → { ok: true, vista }                (pescata: vista.carta { id, testo, daMe })
 //   POST /app/api/chiamata/dopo     { appena }  → { ok: true, dopo }                 (schermata dopo la chiamata, 3c-4b)
 //   POST /app/api/chiamata/richiameresti { chi, inizio, risposta } → { ok: true, salvata }  («La richiameresti?»)
-//   GET  /app/api/chiamata/pulsanti → { ok: true, pulsanti: [{ id, testo }], chiamate: [{ id, n }] }  (testi del pulsante «Chiama», 3c-5b-2a; «chiamate N di 3», #380)
+//   GET  /app/api/chiamata/pulsanti → { ok: true, pulsanti: [{ id, testo }], chiamate: [{ id, n }], ordine?: [id] }  (testi del pulsante «Chiama», 3c-5b-2a; «chiamate N di 3» e ordine dei suggerimenti di oggi, #380)
 //
 // Chi chiama lo dice SOLO il token di Supabase: un «chi» scritto nel corpo non conta. Le regole (stanza, blocchi,
 // 3 volte, 5 al giorno, fascia, solo voce) le applica api/apri_chiamata.js; qui solo accesso, forma della richiesta
@@ -28,6 +28,7 @@ import { dopoChiamata, rispondiRichiameresti } from "../api/dopo_chiamata.js";
 import { pulsantiStanza } from "../api/pulsanti.js";
 import { TESTI_PULSANTE } from "../api/chiamate.js";
 import { riproponiDb, ultimaChiamataDb, salvaRichiamerestiDb, datiPerPulsanti } from "../api/dati_chiamata.js";
+import { datiSuggerimentiDb } from "../api/dati_suggerimenti.js";
 import { nuovaSessione, pubblicaVoce, chiudiVoce, riceviVoce, confermaRisposta } from "../api/realtime.js";
 
 export const PERCORSO_CHIAMATA = "/app/api/chiamata";
@@ -99,6 +100,7 @@ function operazioniVere(env, f) {
     }),
     pulsantiStanza: (dati) => pulsantiStanza(dati, {
       stanzaDi: d.stanzaDi, centralino: d.centralino, datiPerPulsanti: (q) => datiPerPulsanti(env, q, f),
+      datiSuggerimenti: (q) => datiSuggerimentiDb(env, q, f),
     }),
     rispondiRichiameresti: (dati) => rispondiRichiameresti(dati, {
       riproponi: () => undefined, ultima: () => undefined, salva: (x) => salvaRichiamerestiDb(env, x, f),
@@ -136,7 +138,10 @@ export async function chiamataApi(request, env, f = fetch, operazioni = null) {
       const chiamate = (Array.isArray(r.chiamate) ? r.chiamate : [])
         .filter((c) => c && UUID.test(String(c.id || "")) && Number.isInteger(c.n) && c.n >= 1 && c.n <= 3)
         .map(({ id, n }) => ({ id, n }));
-      return risposta(200, { ok: true, pulsanti, chiamate });
+      // Ordine dei suggerimenti di oggi (#380 punto 2): solo id validi, una volta sola; manca se il server non l'ha.
+      const corpoPulsanti = { ok: true, pulsanti, chiamate };
+      if (Array.isArray(r.ordine)) corpoPulsanti.ordine = [...new Set(r.ordine.filter((id) => typeof id === "string" && UUID.test(id)))];
+      return risposta(200, corpoPulsanti);
     }
     const corpo = await leggiCorpo(request);
     if (corpo.errore) return corpo.errore;
