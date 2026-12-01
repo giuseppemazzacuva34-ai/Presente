@@ -60,8 +60,11 @@ select pg_temp.ok((select j->0->>'porta' = '8a8a8a8a-0000-4000-8000-00000000003b
 select pg_temp.ok((select j->1->>'nome' = 'Carlo' and j->1->>'esito' = 'avvenuto' and j->1->>'orario' is not null from r where chi = 'marta'),
   'poi quelli chiusi da poco, con l''esito');
 select pg_temp.ok((select (select array_agg(k order by k) from jsonb_object_keys(j->0) k)
-  = array['esito', 'luogo', 'nome', 'orario', 'porta', 'scadenza', 'stato'] from r where chi = 'marta'),
-  'solo questi sette campi: mai email, data di nascita, foto, segnale, check-in o crediti');
+  = array['avvisato_altro', 'esito', 'luogo', 'nome', 'orario', 'porta', 'ritardo_altro', 'scadenza', 'stato'] from r where chi = 'marta'),
+  'solo questi nove campi: mai email, data di nascita, foto, segnale, check-in o crediti');
+select pg_temp.ok((select (j->0->>'avvisato_altro')::boolean = false and (j->0->>'ritardo_altro')::int = 0
+  and (j->1->>'avvisato_altro')::boolean = false and (j->1->>'ritardo_altro')::int = 0 from r where chi = 'marta'),
+  'D159: senza avvisi né ritardo dell''altra persona, avvisato_altro falso e ritardo_altro 0');
 select pg_temp.ok((select j->1->>'luogo' is null and j->0->>'luogo' is null from r where chi = 'marta'),
   'D157 A: il luogo non c''è per gli incontri da fissare né per quelli conclusi');
 select pg_temp.ok((select exists (select 1 from jsonb_array_elements(j) x where x->>'nome' = 'Elena' and x->>'stato' = 'confermato'
@@ -73,6 +76,26 @@ select pg_temp.ok((select jsonb_array_length(j) = 2 and j::text like '%Marta%' a
   'Bruno (la «a» con Elena, la «b» con Marta): vede il nome dell''altra persona in entrambe');
 select pg_temp.ok((select j = '[]'::jsonb from r where chi = 'nessuno'), 'chi non ha incontri riceve un elenco vuoto');
 reset role;
+-- D159 (avvisi ad app aperta): Elena (la «b» con Bruno) avvisa che è già lì e dichiara 15 minuti di ritardo.
+update public.incontri set avviso_qui_b_il = now(), ritardo_minuti = 15, ritardo_di = '3e3e3e3e-0000-4000-8000-00000000003e'
+  where porta_id = '8a8a8a8a-0000-4000-8000-00000000003e';
+set local role service_role;
+select pg_temp.ok((select exists (select 1 from jsonb_array_elements(public.miei_incontri('3b3b3b3b-0000-4000-8000-00000000003b')) x
+  where x->>'nome' = 'Elena' and (x->>'avvisato_altro')::boolean and (x->>'ritardo_altro')::int = 15)),
+  'D159: Bruno sa che Elena lo ha avvisato che è lì e che arriva con 15 minuti di ritardo');
+select pg_temp.ok((select exists (select 1 from jsonb_array_elements(public.miei_incontri('3e3e3e3e-0000-4000-8000-00000000003e')) x
+  where x->>'nome' = 'Bruno' and not (x->>'avvisato_altro')::boolean and (x->>'ritardo_altro')::int = 0)),
+  'D159: a Elena i suoi stessi avvisi non tornano come avvisi dell''altra persona');
+reset role;
+update public.incontri set esito = 'avvenuto', esito_il = now(), stato = 'concluso'
+  where porta_id = '8a8a8a8a-0000-4000-8000-00000000003e';
+set local role service_role;
+select pg_temp.ok((select exists (select 1 from jsonb_array_elements(public.miei_incontri('3b3b3b3b-0000-4000-8000-00000000003b')) x
+  where x->>'nome' = 'Elena' and not (x->>'avvisato_altro')::boolean and (x->>'ritardo_altro')::int = 0)),
+  'D159: a incontro chiuso nessun avviso');
+reset role;
+update public.incontri set esito = null, esito_il = null, stato = 'confermato', avviso_qui_b_il = null, ritardo_minuti = 0, ritardo_di = null
+  where porta_id = '8a8a8a8a-0000-4000-8000-00000000003e';
 insert into public.locali (id, nome, indirizzo, provincia, area, tipo, fascia, stato) values
   ('9a9a9a9a-0000-4000-8000-00000000009a', 'Caffè Prova', 'Via Inventata 1', 'MI', null, 'caffè', null, 'visitato');
 update public.incontri set luogo_libero = null, locale = '9a9a9a9a-0000-4000-8000-00000000009a'

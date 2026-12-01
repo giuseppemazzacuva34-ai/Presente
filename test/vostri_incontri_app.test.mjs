@@ -110,3 +110,36 @@ test("D157 A: collegato nella home (flusso.js passa i promemoria letti) e il mod
   const sw = readFileSync(new URL("../landing/app/sw.js", import.meta.url), "utf8");
   assert.match(sw, /\/app\/moduli\/promemoria_incontro\.js/);
 });
+
+// D159 (proposta A del CTO, 1/12: nella beta avvisi ad app aperta): in cima al riquadro «<nome> ti ha avvisato: è già lì
+// e ti aspetta.» e «<nome> arriva con <n> minuti di ritardo.», solo per gli incontri confermati e aperti.
+test("D159: leggi tiene da parte gli avvisi dell'altra persona (già lì, ritardo) dei soli incontri confermati e aperti", async () => {
+  const v = creaVostriIncontri({ token: () => "t", fetch: async () => Response.json({ ok: true, incontri: [
+    { ...CONF, avvisato_altro: true, ritardo_altro: 15 },
+    { porta: P1, nome: "Bruno", stato: "da_fissare", scadenza: "2026-12-02T20:00:00Z", orario: null, esito: null, avvisato_altro: true, ritardo_altro: 30 },
+    { ...CONF, porta: P2, nome: "Carlo", avvisato_altro: false, ritardo_altro: 0 }] }) });
+  const r = await v.leggi();
+  assert.deepEqual(r.avvisi, ["Marta ti ha avvisato: è già lì e ti aspetta.", "Marta arriva con 15 minuti di ritardo."]);
+});
+
+test("D159: gli avvisi in cima al riquadro, prima del promemoria; testi uguali a quelli della schermata dell'incontro", async () => {
+  const { TESTI_AVVISO } = await import("../landing/app/moduli/avvisa_qui.js");
+  const { TESTI_INCONTRO } = await import("../landing/app/moduli/incontro.js");
+  assert.equal(TESTI_AVVISO.arrivato, "<nome> ti ha avvisato: è già lì e ti aspetta.");
+  assert.equal(TESTI_INCONTRO.ritardoAltro, "<nome> arriva con <n> minuti di ritardo.");
+  const righe = righeVostriIncontri([CONF]);
+  const v = vistaVostriIncontri(h, righe, { apri: () => {}, avvisi: ["Marta arriva con 15 minuti di ritardo."],
+    promemoria: [{ nome: "Marta", orario: CONF.orario, luogo: "Caffè Prova" }], adesso: new Date("2026-12-03T18:30:00Z") });
+  assert.equal(v.figli[0].attr.role, "status");
+  assert.deepEqual(testi(v.figli[0]), ["Marta arriva con 15 minuti di ritardo."]);
+  assert.deepEqual(testi(v.figli[1]), ["Oggi alle 20:30 incontri Marta · Caffè Prova"]);
+  const senza = vistaVostriIncontri(h, righe, { apri: () => {}, adesso: new Date("2026-12-01T10:00:00Z") });
+  assert.equal(senza.figli[0].tag, "h2");
+});
+
+test("D159: collegato nella home (flusso.js passa gli avvisi letti)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const flusso = readFileSync(new URL("../landing/app/moduli/flusso.js", import.meta.url), "utf8");
+  assert.match(flusso, /vostri\.avvisi = r\.avvisi/);
+  assert.match(flusso, /avvisi: vostri\.avvisi/);
+});
