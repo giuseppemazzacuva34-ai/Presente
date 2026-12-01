@@ -45,6 +45,17 @@ Girano già anche i lavori programmati (valgono con «si» e con «tester»):
 | Revisione del CISO su questa lista | vulnerabilita | requisito già scritto nel README (T15) |
 | Informativa dell'app approvata per il pubblico | cfo → Giuseppe | requisito già scritto nel README (T08) |
 
+## Pagamenti nella beta (D150: si torna ad A)
+
+D150 B diceva: pagamento vero con Gomry nella beta **solo se entro l'1/12** c'erano commissioni Gomry, contratto per
+i dati e ok del legale, con una decisione di Giuseppe. L'1/12 è passato senza quella decisione, quindi vale **A**:
+
+- `PAGAMENTI_GOMRY` non è in `wrangler.jsonc` → `pagamentiAccesi()` (`worker/coin_api.js`) risponde «no».
+- Nell'app «Paga» resta spento con la frase «Nella beta i crediti sono di prova: li trovi già nel tuo saldo. Non paghi
+  niente.» (`landing/app/moduli/coin.js`, `saldo_coin.js`, `tuoi_coin.js`). Nessuna richiesta parte verso Gomry.
+- `test/pagamenti_beta_d150.test.mjs` diventa rosso se qualcuno accende l'interruttore nella configurazione: per
+  accenderlo dopo la beta serve una nuova decisione di Giuseppe e la stessa PR deve aggiornare quel test.
+
 ## Come controllare prima e dopo
 
 - **Actions → «Prova percorso»** (`.github/workflows/prova-percorso.yml`): rifà in produzione il percorso di un tester
