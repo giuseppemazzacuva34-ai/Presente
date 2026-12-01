@@ -1814,7 +1814,7 @@ function aggiungi(el, ...figli) {
 let vostriIncontri = null;
 let incontroVostro = null;
 let valutazioneVostra = null;
-const vostri = { chiesti: false, righe: [], promemoria: [] };
+const vostri = { chiesti: false, righe: [], promemoria: [], avvisi: [] };
 export function incontroCambiato() {
   disegna();
 }
@@ -1822,10 +1822,10 @@ function bloccoVostriIncontri() {
   if (!vostriIncontri || !incontroVostro) return null;
   if (!vostri.chiesti) {
     vostri.chiesti = true;
-    vostriIncontri.leggi().then((r) => { if (r && r.ok) { vostri.righe = r.righe; vostri.promemoria = r.promemoria || []; disegna(); } }).catch(() => {});
+    vostriIncontri.leggi().then((r) => { if (r && r.ok) { vostri.righe = r.righe; vostri.promemoria = r.promemoria || []; vostri.avvisi = r.avvisi || []; disegna(); } }).catch(() => {});
   }
   return vistaVostriIncontri(h, vostri.righe, { apri: (porta, opz) => { incontroVostro.apri(porta, opz).catch(() => {}); },
-    promemoria: vostri.promemoria }); // D157 A: riga del promemoria in cima al riquadro
+    promemoria: vostri.promemoria, avvisi: vostri.avvisi }); // D157 A: promemoria; D159: avvisi dell'altra persona
 }
 function schermoIncontroVostro() {
   const m = incontroVostro.modello();

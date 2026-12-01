@@ -47,8 +47,8 @@ test("elenco: solo i sei campi previsti; righe di forma sbagliata si scartano", 
   ]);
   const corpo = await (await incontroApi(leggi(), ENV, s.f)).json();
   assert.deepEqual(corpo, { ok: true, incontri: [
-    { porta: PORTA, nome: "Bruno", stato: "da_fissare", scadenza: SCADE, orario: null, esito: null, luogo: null },
-    { porta: PORTA2, nome: "Carlo", stato: "concluso", scadenza: SCADE, orario: SCADE, esito: "avvenuto", luogo: null },
+    { porta: PORTA, nome: "Bruno", stato: "da_fissare", scadenza: SCADE, orario: null, esito: null, luogo: null, avvisato_altro: false, ritardo_altro: 0 },
+    { porta: PORTA2, nome: "Carlo", stato: "concluso", scadenza: SCADE, orario: SCADE, esito: "avvenuto", luogo: null, avvisato_altro: false, ritardo_altro: 0 },
   ] });
 });
 
@@ -81,4 +81,17 @@ test("D157 A: elenco con il luogo solo per l'incontro confermato; luogo troppo l
   ]);
   const corpo = await (await incontroApi(leggi(), ENV, s.f)).json();
   assert.deepEqual(corpo.incontri.map((x) => x.luogo), ["Caffè Prova", null, null]);
+});
+
+// D159 (avvisi ad app aperta, proposta A del CTO): «<nome> ti ha avvisato che è lì» e «arriva con N minuti di ritardo»
+// nella home. Solo per l'incontro confermato e aperto; valori strani → nessun avviso.
+test("D159: avvisato_altro e ritardo_altro solo per l'incontro confermato aperto; valori strani → false e 0", async () => {
+  const s = supabaseFinto([
+    { porta: PORTA, nome: "Bruno", stato: "confermato", scadenza: SCADE, orario: SCADE, esito: null, luogo: "Caffè Prova", avvisato_altro: true, ritardo_altro: 15 },
+    { porta: PORTA2, nome: "Carlo", stato: "confermato", scadenza: SCADE, orario: SCADE, esito: null, avvisato_altro: "si", ritardo_altro: 20 },
+    { porta: PORTA2, nome: "Dario", stato: "proposto", scadenza: SCADE, orario: SCADE, esito: null, avvisato_altro: true, ritardo_altro: 30 },
+    { porta: PORTA2, nome: "Elena", stato: "confermato", scadenza: SCADE, orario: SCADE, esito: "avvenuto", avvisato_altro: true, ritardo_altro: 30 },
+  ]);
+  const corpo = await (await incontroApi(leggi(), ENV, s.f)).json();
+  assert.deepEqual(corpo.incontri.map((x) => [x.avvisato_altro, x.ritardo_altro]), [[true, 15], [false, 0], [false, 0], [false, 0]]);
 });

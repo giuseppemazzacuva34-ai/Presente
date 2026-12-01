@@ -317,7 +317,12 @@ function soloIncontroElenco(x) {
   if (esito !== null && !ESITI.includes(esito)) return null;
   // D157 A (30/11): il luogo serve alla riga del promemoria nella home; solo per l'incontro confermato.
   const luogo = x.stato === "confermato" && breve(x.luogo, 120) ? x.luogo : null;
-  return { porta: x.porta, nome: breve(x.nome, 40) ? x.nome : null, stato: x.stato, scadenza: x.scadenza, orario: x.orario ?? null, esito, luogo };
+  // D159 (1/12, avvisi ad app aperta): solo per l'incontro confermato e aperto, solo ciò che ha fatto l'altra persona.
+  const aperto = x.stato === "confermato" && esito === null;
+  const avvisato_altro = aperto && x.avvisato_altro === true;
+  const ritardo_altro = aperto && [15, 30].includes(x.ritardo_altro) ? x.ritardo_altro : 0;
+  return { porta: x.porta, nome: breve(x.nome, 40) ? x.nome : null, stato: x.stato, scadenza: x.scadenza, orario: x.orario ?? null, esito, luogo,
+    avvisato_altro, ritardo_altro };
 }
 async function elenco(s, chi, f) {
   const r = await rpc(s, "miei_incontri", { p_persona: chi.id }, f);

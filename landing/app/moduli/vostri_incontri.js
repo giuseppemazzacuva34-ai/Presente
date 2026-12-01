@@ -6,6 +6,7 @@
 // Il modulo non tocca la pagina: la home lo disegna con vistaVostriIncontri.
 
 import { promemoriaDovuto } from "./promemoria_incontro.js"; // D157 A: la riga del promemoria (#6 spec v1, passo 5)
+import { TESTI_AVVISO } from "./avvisa_qui.js"; // D159: «<nome> ti ha avvisato: è già lì e ti aspetta.»
 
 const PERCORSO = "/app/api/incontro?elenco=1";
 const IN_CORSO = ["confermato", "proposto", "da_fissare"]; // ordine nella home: prima quello già fissato
@@ -22,6 +23,8 @@ export const TESTI_VOSTRI_INCONTRI = Object.freeze({
   confermatoSenzaOra: "Incontro confermato",
   avvenuto: "Vi siete visti: com'è andata?",
   apri: "Apri",
+  // D159: uguale a TESTI_INCONTRO.ritardoAltro di incontro.js (un test controlla che restino uguali).
+  ritardoAltro: "<nome> arriva con <n> minuti di ritardo.",
 });
 const T = TESTI_VOSTRI_INCONTRI;
 
@@ -68,6 +71,21 @@ export function datiPromemoria(incontri) {
     .map((x) => ({ nome: x.nome, orario: x.orario, luogo: x.luogo }));
 }
 
+// D159 (proposta A del CTO, 1/12): avvisi ad app aperta. Per gli incontri confermati e aperti, cosa ha fatto l'altra
+// persona: «è già lì» (avvisato_altro) e il ritardo dichiarato (15 o 30). Solo testi, restano in memoria.
+export function avvisiIncontri(incontri) {
+  if (!Array.isArray(incontri)) return [];
+  const avvisi = [];
+  for (const x of incontri) {
+    if (!x || typeof x !== "object" || x.stato !== "confermato" || x.esito) continue;
+    const nome = typeof x.nome === "string" && x.nome.trim() ? x.nome.trim() : iniziale(T.altraPersona);
+    if (x.avvisato_altro === true) avvisi.push(TESTI_AVVISO.arrivato.replace("<nome>", nome));
+    if (x.ritardo_altro === 15 || x.ritardo_altro === 30) avvisi.push(T.ritardoAltro.replace("<nome>", nome).replace("<n>", String(x.ritardo_altro)));
+  }
+  return avvisi;
+}
+const iniziale = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
 export function creaVostriIncontri({ token, fetch: f = globalThis.fetch }) {
   return {
     // { ok: true, righe } oppure { ok: false, motivo: "accesso" | "rete" | "lettura" }.
@@ -85,17 +103,20 @@ export function creaVostriIncontri({ token, fetch: f = globalThis.fetch }) {
       let corpo;
       try { corpo = await r.json(); } catch { return { ok: false, motivo: "lettura" }; }
       if (!corpo || corpo.ok !== true) return { ok: false, motivo: "lettura" };
-      return { ok: true, righe: righeVostriIncontri(corpo.incontri), promemoria: datiPromemoria(corpo.incontri) };
+      return { ok: true, righe: righeVostriIncontri(corpo.incontri), promemoria: datiPromemoria(corpo.incontri),
+        avvisi: avvisiIncontri(corpo.incontri) };
     },
   };
 }
 
 // Il riquadro della home; h è la funzione della pagina che crea gli elementi. Nessuna riga → niente riquadro.
 // D157 A: se adesso tocca un promemoria (il giorno prima dalle 18 o nelle 2 ore prima), una riga in cima al riquadro.
-export function vistaVostriIncontri(h, righe, { apri, promemoria = [], adesso = new Date() }) {
+// D159: prima ancora, gli avvisi dell'altra persona («è già lì», «arriva in ritardo»), uno per riga.
+export function vistaVostriIncontri(h, righe, { apri, promemoria = [], avvisi = [], adesso = new Date() }) {
   if (!Array.isArray(righe) || !righe.length) return null;
   const dovuto = (Array.isArray(promemoria) ? promemoria : []).map((p) => promemoriaDovuto(p, adesso)).find(Boolean);
   return h("div", { classe: "riepilogo", role: "region", "aria-label": T.titolo },
+    (Array.isArray(avvisi) ? avvisi : []).filter((a) => typeof a === "string" && a).map((a) => h("p", { classe: "nota", role: "status" }, h("strong", {}, a))),
     dovuto ? h("p", { classe: "nota", role: "status" }, h("strong", {}, dovuto.testo)) : null,
     h("h2", {}, T.titolo),
     h("ul", { classe: "compagni" }, righe.map((r) => h("li", {},
