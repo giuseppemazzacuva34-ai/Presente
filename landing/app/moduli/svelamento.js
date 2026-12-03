@@ -71,6 +71,8 @@ export const TESTI = Object.freeze({
   // Provvisori, da rivedere con «contenuti».
   giaRisposto: "Hai già risposto: la risposta non si può cambiare.",
   titoloSvelamento: "Svelamento",
+  // #65 → #6: sull'esito «doppio sì» apre «Il vostro incontro». Provvisorio, da rivedere con «contenuti».
+  fissaIncontro: "Fissa l'incontro",
 });
 const RISPOSTE = ["si", "no"];
 const ESITI = ["doppio_si", "chiusa"];
@@ -154,7 +156,7 @@ export function schermataPorta(stato, idPorta, adesso = new Date()) {
   const e = trova(stato.esiti);
   if (e) {
     if (!ESITI.includes(e.esito) || typeof e.testo !== "string" || !e.testo) return { tipo: "chiusa", testo: TESTI.portaChiusa };
-    return { tipo: "esito", porta: e.porta, esito: e.esito, testo: e.testo, chi: chiDi(e) };
+    return { tipo: "esito", porta: e.porta, esito: e.esito, testo: e.testo, chi: chiDi(e), nome: nome(e.nome) };
   }
   const sv = trova(stato.svelate);
   if (sv) {
@@ -684,7 +686,7 @@ export function creaPortaSvelamento({ svelamento, aggiorna = () => {}, adesso = 
 }
 
 // La vista (h come in flusso.js). null se nessuna porta è aperta.
-export function vistaPorta(h, ps, { torna = () => ps.chiudi() } = {}) {
+export function vistaPorta(h, ps, { torna = () => ps.chiudi(), incontro = null } = {}) {
   const m = ps.modello();
   if (!m.aperta) return null;
   const s = m.schermata;
@@ -697,7 +699,7 @@ export function vistaPorta(h, ps, { torna = () => ps.chiudi() } = {}) {
       h("h1", { id: "porta-titolo", classe: "nascosto" }, s && s.tipo === "porta" ? s.titolo : "Svelamento"),
       vistaSchermata(h, video),
       // Passo 8b-3a: a video finito, appena il server dà la porta svelata, sotto «Ecco <nome>.» c'è il sì/no.
-      fase === "finito" && s && (s.tipo === "risposta" || s.tipo === "esito") ? vistaRisposta(h, ps, m, s) : null,
+      fase === "finito" && s && (s.tipo === "risposta" || s.tipo === "esito") ? vistaRisposta(h, ps, m, s, incontro) : null,
       VIDEO_ATTIVO.has(fase) ? null
         : h("div", { classe: "azioni" }, h("button", { classe: "bottone-secondario", type: "button", onclick: torna }, TESTI.torna)));
   }
@@ -714,7 +716,7 @@ export function vistaPorta(h, ps, { torna = () => ps.chiudi() } = {}) {
       h("button", { classe: "link", type: "button", onclick: () => ps.riprova() }, "Riprova"));
   }
   if (s && (s.tipo === "chiusa" || s.tipo === "scaduta")) parti.push(h("p", { classe: "sottotitolo" }, s.testo));
-  if (s && (s.tipo === "risposta" || s.tipo === "esito")) parti.push(vistaRisposta(h, ps, m, s));
+  if (s && (s.tipo === "risposta" || s.tipo === "esito")) parti.push(vistaRisposta(h, ps, m, s, incontro));
   if (s && s.tipo === "porta") {
     const c = s.caparra;
     parti.push(
@@ -756,11 +758,18 @@ export function vistaPorta(h, ps, { torna = () => ps.chiudi() } = {}) {
 
 // Passo 8b-3a: la domanda segreta e l'esito. Sì / No aprono una conferma con «Conferma» e «Annulla» (pulsanti veri,
 // quindi da tastiera con Invio e Spazio); il fuoco va su «Conferma» quando si apre (portaCambiata in flusso.js).
-function vistaRisposta(h, ps, m, s) {
+// Con il doppio sì, «Fissa l'incontro» chiude la porta e apre «Il vostro incontro» (#6, linea B) di quella porta; il nome
+// passa solo in memoria. Senza la schermata dell'incontro (incontro null) resta solo l'esito.
+function vistaRisposta(h, ps, m, s, incontro = null) {
   if (s.tipo === "esito") {
+    const vai = s.esito === "doppio_si" && typeof incontro === "function"
+      ? h("div", { classe: "azioni" }, h("button", { classe: "bottone", type: "button",
+        onclick: () => { const porta = s.porta; const n = s.nome || null; ps.chiudi(); incontro(porta, { nome: n }); } }, TESTI.fissaIncontro))
+      : null;
     return h("div", { classe: "esito-svelamento" },
       h("p", { classe: "porta-chi" }, h("strong", {}, s.chi)),
-      h("p", { role: "status" }, s.testo));
+      h("p", { role: "status" }, s.testo),
+      vai);
   }
   const parti = [h("p", { classe: "porta-chi" }, h("strong", {}, s.chi))];
   if (s.hoRisposto) {
