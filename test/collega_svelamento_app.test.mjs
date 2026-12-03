@@ -103,5 +103,5 @@ test("flusso: dopo «Chiudi e segnala» la pagina mostra il modulo della segnala
   assert.match(flusso, /portaSvelamento\.fineSegnala\(\)/);
   assert.match(flusso, /export const nomeMio = /);
   // Il modulo della segnalazione viene prima della schermata della porta.
-  assert.ok(flusso.indexOf("schermoSegnalaPorta()") < flusso.indexOf("radice.replaceChildren(vistaPorta(h, portaSvelamento))"));
+  assert.ok(flusso.indexOf("schermoSegnalaPorta()") < flusso.indexOf("radice.replaceChildren(vistaPorta(h, portaSvelamento"));
 });

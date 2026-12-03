@@ -825,7 +825,7 @@ function disegna() {
   profiloSotto = null; // profilo chiuso: la prossima volta si riapre dalla sua pagina, non da Notifiche o Privacy
   if (aiuto.aperta) { radice.replaceChildren(schermoAiuto()); return; }
   if (portaSvelamento && segnalaDaPorta(portaSvelamento.modello().segnala)) { radice.replaceChildren(schermoSegnalaPorta()); return; }
-  if (portaSvelamento && portaSvelamento.modello().aperta) { radice.replaceChildren(vistaPorta(h, portaSvelamento)); return; }
+  if (portaSvelamento && portaSvelamento.modello().aperta) { radice.replaceChildren(vistaPorta(h, portaSvelamento, { incontro: apriIncontroDaPorta() })); return; }
   if (valutazioneVostra && valutazioneVostra.modello().porta) { radice.replaceChildren(schermoValutazioneVostra()); return; }
   if (incontroVostro && (incontroVostro.modello().porta || incontroVostro.modello().errore)) { radice.replaceChildren(schermoIncontroVostro()); return; }
   if (disponibilita.aperta && archivio) { radice.replaceChildren(schermoDisponibilita()); return; }
@@ -1815,6 +1815,12 @@ let vostriIncontri = null;
 let incontroVostro = null;
 let valutazioneVostra = null;
 const vostri = { chiesti: false, righe: [], promemoria: [], avvisi: [], timer: null };
+// #65 → #6: dall'esito «doppio sì» della porta si apre «Il vostro incontro» di quella porta (null se non c'è la schermata).
+function apriIncontroDaPorta() {
+  if (!incontroVostro) return null;
+  return (porta, opz) => { incontroVostro.apri(porta, opz).catch(() => {}); };
+}
+
 export function incontroCambiato() {
   disegna();
 }
