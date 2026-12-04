@@ -17,6 +17,7 @@ function finta({ moderatore = true, creati = (n) => n } = {}) {
   return {
     chiamate,
     eModeratore: async () => moderatore,
+    ora: () => Date.parse("2026-12-08T10:00:00+01:00"),
     creaInviti: async (impronte) => { chiamate.push(impronte); return typeof creati === "function" ? creati(impronte.length) : creati; },
   };
 }
@@ -34,7 +35,7 @@ test("chi decide crea 5 codici: escono i codici, nel database solo le loro impro
   assert.equal(d.codici.length, 5);
   assert.equal(new Set(d.codici).size, 5);
   for (const c of d.codici) assert.equal(formatoInvito(c), true);
-  assert.equal(d.scade, "2026-12-06T22:59:59.999Z");
+  assert.equal(d.scade, "2026-12-15T22:59:59.999Z"); // creati l'8/12: sette giorni (spec #8 v1.2)
   assert.equal(op.chiamate.length, 1);
   assert.deepEqual(op.chiamate[0], await Promise.all(d.codici.map(improntaInvito)));
 });

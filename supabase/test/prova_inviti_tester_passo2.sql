@@ -22,8 +22,8 @@ insert into auth.users (id, email) values ('2b5c3c5c-7777-4000-8000-000000000001
 
 set local role service_role;
 select pg_temp.ok(public.crea_inviti_tester(array[pg_temp.h(1), pg_temp.h(2), pg_temp.h(3)]) = 3, 'il server crea 3 inviti');
-select pg_temp.ok((select scade from public.inviti_tester where impronta = pg_temp.h(1)) = '2026-12-06 22:59:59.999+00',
-  'un codice nuovo vale fino al 6/12 23:59:59 ora di Roma');
+select pg_temp.ok((select scade = public.scadenza_invito_tester(creato) and scade > now() from public.inviti_tester where impronta = pg_temp.h(1)),
+  'un codice nuovo prende la scadenza della regola v1.2 e non nasce scaduto');
 -- Le prove d'uso non dipendono dal giorno in cui girano.
 update public.inviti_tester set scade = now() + interval '1 day' where impronta in (pg_temp.h(1), pg_temp.h(2), pg_temp.h(3));
 

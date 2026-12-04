@@ -29,8 +29,8 @@ select pg_temp.ok(public.crea_inviti_tester(array[pg_temp.h(1), pg_temp.h(2), pg
 select pg_temp.ok(public.crea_inviti_tester(array[pg_temp.h(1)]) = 0, 'un''impronta già presente non si duplica');
 select pg_temp.ok(pg_temp.rifiutato($q$select public.crea_inviti_tester(array['ABCDEFGH23'])$q$),
   'un codice in chiaro (non impronta) è rifiutato');
-select pg_temp.ok((select scade from public.inviti_tester where impronta = pg_temp.h(1)) = '2026-12-06 22:59:59.999+00',
-  'scadenza 6/12 23:59:59 ora di Roma (codici creati dopo il 29/11, scelta del coordinatore del 30/11)');
+select pg_temp.ok((select scade = public.scadenza_invito_tester(creato) from public.inviti_tester where impronta = pg_temp.h(1)),
+  'scadenza dalla regola del giorno di creazione (spec #8 v1.2; i casi sono in prova_inviti_tester_scadenza.sql)');
 select pg_temp.ok((select count(*) from public.inviti_tester where usato is null and utente is null) = 4,
   'i nuovi inviti non sono usati');
 

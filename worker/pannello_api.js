@@ -34,7 +34,7 @@
 // Spento finché ACCESSO_APP non vale «si».
 
 import { ID_REGOLE } from "../landing/app/moduli/regole_community.js";
-import { generaCodiceInvito, improntaInvito, SCADENZA_INVITI } from "./inviti_tester.js";
+import { generaCodiceInvito, improntaInvito, scadenzaInvito } from "./inviti_tester.js";
 import { emailAmmessa } from "./accesso_tester.js";
 
 export const PERCORSO_PANNELLO = "/app/api/pannello";
@@ -330,7 +330,8 @@ export async function pannelloApi(request, env, f = fetch, operazioni = null) {
       const impronte = await Promise.all(codici.map(improntaInvito));
       const creati = op.creaInviti ? await op.creaInviti(impronte) : null;
       if (creati !== quanti) return risposta(503, { ok: false, motivo: "riprova" });
-      return risposta(200, { ok: true, codici, scade: new Date(SCADENZA_INVITI).toISOString() });
+      const ora = typeof op.ora === "function" ? op.ora() : Date.now();
+      return risposta(200, { ok: true, codici, scade: new Date(scadenzaInvito(ora)).toISOString() });
     }
 
     const id = corpo.dati.id;
