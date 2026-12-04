@@ -49,6 +49,7 @@ import { TESTI_FISSA, azioneRiga, rigaStato, giorniEOre, avvisiAppuntamenti, cre
 import { creaDomenicaSera, vistaDomenicaSera } from "./domenica_sera.js"; // schermata 35 (#349, linea C)
 import { TESTI_CONTESTA, LIMITI_CONTESTA, rigaContesta, testoValido } from "./contesta_no.js"; // #6 v1.3 punto 2 (linea B)
 import { TESTI_RIEPILOGO } from "./riepilogo_valutazioni.js"; // #6 v1.3 punto 2 (linea B)
+import { avvisoControllo, vistaAvvisoControllo } from "./controllo_foto.js"; // #6 v1.5 «Foto non sue» (linea B)
 import { vistaSfondoChiamata } from "./sfondo_chiamata.js"; // schermate 25, 29, 30 (#349, linea A)
 // Chiavi nella stanza (#5, linea «sviluppatore-c»): solo con il telefono acceso (accesso vero).
 let chiaviStanza = null;
@@ -187,7 +188,7 @@ const MESSAGGI_STANZA = {
   salvataggio: "Non siamo riusciti a salvare. Riprova tra poco.",
   scaduta: "Le conferme per questo lunedì sono chiuse: ci vediamo nella stanza.",
   // #6 «Foto non sue» (testo provvisorio: la schermata completa arriva con la spec del CPO).
-  controllo_foto: "Per ora non puoi entrare in una nuova stanza: le tue foto sono in controllo.",
+  controllo_foto: "Per ora non puoi entrare in una nuova stanza: prima serve la foto.", // #6 v1.5
 };
 const salvataggio = { inCorso: false, errore: "" };
 let passoMassimo = 0;
@@ -234,6 +235,7 @@ export function avvia(elemento, opzioni = {}) {
   valutazioneVostra = (telefono && opzioni.valutazione) || null;
   riepilogoMio = (telefono && opzioni.riepilogo) || null;
   contestaNo = (telefono && opzioni.riepilogo && opzioni.riepilogo.contesta) || null; // #6 spec v1.3 punto 2 (linea B)
+  controlloFotoApi = (telefono && opzioni.riepilogo && opzioni.riepilogo.controlloFoto) || null; // #6 v1.5 (linea B)
   filoDomenica = (telefono && opzioni.filoDomenica) || null;
   filoLunedi = (telefono && opzioni.filoLunedi) || null;
   filoRiascolto = (telefono && opzioni.filoRiascolto) || null;
@@ -459,7 +461,8 @@ function bloccoStanza() {
         h("p", { classe: "nota" }, "La prima stanza è in regalo, poi 80 crediti a stanza. Si conferma entro domenica alle 23:59.")],
     ingresso.inCorso ? h("p", { classe: "nota", role: "status" }, "Un attimo…") : null,
     ingresso.avviso ? h("p", { classe: "nota", role: "status" }, ingresso.avviso) : null,
-    errore(ingresso.errore));
+    errore(ingresso.errore),
+    bloccoControlloFoto()); // #6 v1.5 (linea B)
 }
 
 // Il telefono avvisa a ogni cambio. Si ridisegna solo se cambia la struttura (firma); timer e conti si aggiornano
@@ -892,6 +895,7 @@ function homePrimaDellaStanza(corpo, dopo) {
       h("div", { classe: "corpo" }, corpo),
       errore(salvataggio.errore),
       salvataggio.inCorso ? h("p", { classe: "nota", role: "status" }, "Salvataggio…") : null,
+      bloccoControlloFoto(), // #6 v1.5 «Foto non sue» (linea B): sopra «Ci sarò lunedì»
       piede),
     h("div", { classe: "corpo home-dopo" }, dopo));
 }
@@ -2164,4 +2168,21 @@ function rivediStanza() {
   disegna();
   const titolo = radice && radice.querySelector("#tua-stanza-titolo");
   if (titolo) { titolo.tabIndex = -1; titolo.focus({ preventScroll: true }); }
+}
+
+// #6 v1.5 «Foto non sue» (linea B): avviso in home finché le proprie foto sono in controllo. Lo stato si legge una volta;
+// se la lettura non va, nessun avviso (il database rifiuta comunque «Ci sarò lunedì» con il suo messaggio).
+let controlloFotoApi = null;
+const controlloFoto = { chiesto: false, stato: null, perche: false };
+function bloccoControlloFoto() {
+  if (!controlloFotoApi) return null;
+  if (!controlloFoto.chiesto) {
+    controlloFoto.chiesto = true;
+    controlloFotoApi.leggi().then((r) => { if (r && r.ok) { controlloFoto.stato = r.controllo; disegna(); } }).catch(() => {});
+  }
+  return vistaAvvisoControllo(h, avvisoControllo(controlloFoto.stato), {
+    perche: controlloFoto.perche,
+    apri: () => { controlloFoto.perche = true; disegna(); const f = document.getElementById("controllo-foto-perche"); if (f) f.focus(); },
+    chiudi: () => { controlloFoto.perche = false; disegna(); },
+  });
 }
