@@ -37,6 +37,7 @@ import { creaStoricoRegali } from "/app/moduli/storico_regali.js";
 import { creaRiepilogo } from "/app/moduli/riepilogo_valutazioni.js";
 import { creaContesta } from "/app/moduli/contesta_no.js";
 import { creaControlloFoto } from "/app/moduli/controllo_foto.js"; // #6 v1.5 (linea B)
+import { creaQuestionarioBeta } from "/app/moduli/questionario_beta.js"; // #8 v1.2 punto 2 (linea A)
 import { creaContestaBuca, creaFoglioBuca } from "/app/moduli/contesta_buca.js";
 import { creaClientCambio, creaFoglioCambio } from "/app/moduli/cambia_luogo.js";
 import { creaClientAvviso, creaFoglioAvviso } from "/app/moduli/avvisa_qui.js";
@@ -198,8 +199,15 @@ async function preparaAccesso() {
     // Il Filo della stanza (#360, linea C): schermata 36 prima della sera delle porte; numero e vocale via Worker.
     const filoDomenica = creaFiloDomenica({ token: () => accesso.token(), fetch: window.fetch.bind(window), aggiorna: () => chiaviCambiate() });
     const filoLunedi = creaFiloLunedi({ token: () => accesso.token(), fetch: window.fetch.bind(window), aggiorna: () => filoCambiato() });
+    // Questionario finale della beta (#8 v1.2 punto 2, linea A): «lo vedo?» e la risposta vanno dritti su Supabase col
+    // proprio token (regole per riga); nessuno rilegge le risposte dal telefono.
+    let questionarioBeta = null;
+    try {
+      questionarioBeta = creaQuestionarioBeta({ supabaseUrl: config.supabaseUrl, supabaseAnonKey: config.supabaseAnonKey,
+        token: () => accesso.token(), fetch: window.fetch.bind(window) });
+    } catch { questionarioBeta = null; }
     const filoRiascolto = creaFiloRiascolto({ token: () => accesso.token(), fetch: window.fetch.bind(window), aggiorna: () => filoCambiato() });
-    return { aiuto, accesso, archivio, lista, zona, stanza, telefono, sentinella, segnala, blocca, chiavi, storico, appunti, esiti, sanzioni, erroreLink: dalLink && !dalLink.ok ? dalLink.motivo : null, porta, avvisiPorte, vostriIncontri, incontro, valutazione, riepilogo, regali, storicoRegali, coinProfilo, regaloRicevuto, filoDomenica, filoLunedi, filoRiascolto };
+    return { aiuto, accesso, archivio, lista, zona, stanza, telefono, sentinella, segnala, blocca, chiavi, storico, appunti, esiti, sanzioni, erroreLink: dalLink && !dalLink.ok ? dalLink.motivo : null, questionarioBeta, porta, avvisiPorte, vostriIncontri, incontro, valutazione, riepilogo, regali, storicoRegali, coinProfilo, regaloRicevuto, filoDomenica, filoLunedi, filoRiascolto };
   } catch {
     return {}; // senza configurazione si resta in anteprima
   }

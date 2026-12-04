@@ -54,10 +54,11 @@ select pg_temp.ok(pg_temp.rifiutato($q$insert into public.questionario_beta (ute
   'testo libero oltre 500 caratteri rifiutato');
 select pg_temp.ok(pg_temp.rifiutato($q$insert into public.questionario_beta (utente_id) values (auth.uid())$q$),
   'un questionario tutto vuoto è rifiutato');
-insert into public.questionario_beta (utente_id, d1, d2, d3, d4, d5, d6)
-  values (auth.uid(), 4, 9, 'al passo della voce', 5, 2, 'più tempo per le chiamate');
-select pg_temp.ok(true, 'la persona risponde (tutte le domande)');
-select pg_temp.ok(pg_temp.rifiutato($q$insert into public.questionario_beta (utente_id, d1) values (auth.uid(), 5)$q$),
+-- Passo 2: il telefono non manda chi risponde, lo prende la tabella dal token (default auth.uid()).
+insert into public.questionario_beta (d1, d2, d3, d4, d5, d6)
+  values (4, 9, 'al passo della voce', 5, 2, 'più tempo per le chiamate');
+select pg_temp.ok(true, 'la persona risponde (tutte le domande), senza dire chi è: lo dice il token');
+select pg_temp.ok(pg_temp.rifiutato($q$insert into public.questionario_beta (d1) values (5)$q$),
   'seconda risposta rifiutata');
 select pg_temp.ok(public.questionario_beta_per_me() is false, 'dopo la risposta il questionario non si vede più');
 select pg_temp.ok(pg_temp.rifiutato('select * from public.questionario_beta'), 'nemmeno chi ha risposto rilegge le risposte');

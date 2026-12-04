@@ -50,6 +50,7 @@ import { creaDomenicaSera, vistaDomenicaSera } from "./domenica_sera.js"; // sch
 import { TESTI_CONTESTA, LIMITI_CONTESTA, rigaContesta, testoValido } from "./contesta_no.js"; // #6 v1.3 punto 2 (linea B)
 import { TESTI_RIEPILOGO } from "./riepilogo_valutazioni.js"; // #6 v1.3 punto 2 (linea B)
 import { avvisoControllo, vistaAvvisoControllo, vistaEsitoFoto } from "./controllo_foto.js"; // #6 v1.5 «Foto non sue» (linea B)
+import { vistaRigaQuestionario, vistaQuestionario, TESTI_QUESTIONARIO_BETA } from "./questionario_beta.js"; // #8 v1.2 (linea A)
 import { vistaSfondoChiamata } from "./sfondo_chiamata.js"; // schermate 25, 29, 30 (#349, linea A)
 // Chiavi nella stanza (#5, linea «sviluppatore-c»): solo con il telefono acceso (accesso vero).
 let chiaviStanza = null;
@@ -236,6 +237,7 @@ export function avvia(elemento, opzioni = {}) {
   riepilogoMio = (telefono && opzioni.riepilogo) || null;
   contestaNo = (telefono && opzioni.riepilogo && opzioni.riepilogo.contesta) || null; // #6 spec v1.3 punto 2 (linea B)
   controlloFotoApi = (telefono && opzioni.riepilogo && opzioni.riepilogo.controlloFoto) || null; // #6 v1.5 (linea B)
+  questionarioBetaApi = (archivio && opzioni.questionarioBeta) || null; // #8 v1.2 punto 2 (linea A)
   filoDomenica = (telefono && opzioni.filoDomenica) || null;
   filoLunedi = (telefono && opzioni.filoLunedi) || null;
   filoRiascolto = (telefono && opzioni.filoRiascolto) || null;
@@ -890,6 +892,7 @@ function homePrimaDellaStanza(corpo, dopo) {
   return h("div", { classe: "home-v4" },
     h("section", { classe: "schermata home-prima" },
       // Domenica alle 21 la stanza è chiusa ma le porte sono aperte: anche qui la sera (schermata 37) sta in cima.
+      bloccoQuestionarioBeta(), // #8 v1.2 punto 2 (linea A): riga in cima all'app
       seraInCima() ? h("div", { classe: "sera-in-cima" }, bloccoSera()) : null,
       vistaSettimanaHome(h, settimanaDellaHome({ regalo: true })),
       h("div", { classe: "corpo" }, corpo),
@@ -1322,7 +1325,8 @@ const SCHERMATE = {
     // Schermata 16: settimana, cerchio e «Ci sarò lunedì» in fondo alla prima schermata; il resto sotto.
     if (prima) return homePrimaDellaStanza([vistaCerchioHome(h, stato.miPresento), ...zona], [...resto, h("div", { classe: "azioni" }, azioniFondo)]);
     // Design v4 (#349, schermate 16 e 35): in cima la settimana, mai «profilo pronto».
-    return schermataHome([seraInCima() ? h("div", { classe: "sera-in-cima" }, bloccoSera()) : null, vistaSettimanaHome(h, settimanaDellaHome())],
+    return schermataHome([bloccoQuestionarioBeta(), // #8 v1.2 punto 2 (linea A): riga in cima all'app
+      seraInCima() ? h("div", { classe: "sera-in-cima" }, bloccoSera()) : null, vistaSettimanaHome(h, settimanaDellaHome())],
       [inStanzaAperta() ? null : vistaCerchioHome(h, stato.miPresento), ...zona, bloccoStanza(), ...resto], azioniFondo);
   },
 };
@@ -2168,6 +2172,45 @@ function rivediStanza() {
   disegna();
   const titolo = radice && radice.querySelector("#tua-stanza-titolo");
   if (titolo) { titolo.tabIndex = -1; titolo.focus({ preventScroll: true }); }
+}
+
+// Questionario finale della beta (#8 v1.2 punto 2; D159 A), linea A. «Lo vedo?» si chiede una volta per apertura; nel
+// dubbio la riga non compare. «Non ora» la toglie fino alla prossima apertura (resta aperto 7 giorni, lo decide il
+// database). Le risposte stanno solo in memoria finché non si invia; inviato, il database non lo ripropone più.
+let questionarioBetaApi = null;
+const questionarioBeta = { chiesto: false, visibile: false, aperto: false, nascosto: false, risposte: {}, invio: false,
+  errore: "", inviato: false };
+function bloccoQuestionarioBeta() {
+  const q = questionarioBeta;
+  if (!questionarioBetaApi) return null;
+  if (!q.chiesto) {
+    q.chiesto = true;
+    questionarioBetaApi.perMe().then((r) => { if (r && r.ok && r.visibile) { q.visibile = true; disegna(); } }).catch(() => {});
+  }
+  if (!q.visibile || q.nascosto) return null;
+  const fuoco = (sel) => { const el = radice && radice.querySelector(sel); if (el) { el.tabIndex = -1; el.focus({ preventScroll: false }); } };
+  const chiudi = () => { q.aperto = false; q.nascosto = true; disegna(); };
+  if (!q.aperto) {
+    return vistaRigaQuestionario(h, {
+      apri: () => { q.aperto = true; q.errore = ""; disegna(); fuoco("#questionario-beta-titolo"); },
+      nonOra: chiudi,
+    });
+  }
+  return vistaQuestionario(h, q, {
+    scegli: (id, v) => { q.risposte[id] = v; q.errore = ""; },
+    scrivi: (id, t) => { q.risposte[id] = t; },
+    chiudi,
+    invia: async () => {
+      if (q.invio) return;
+      q.invio = true; q.errore = ""; disegna();
+      const r = await questionarioBetaApi.invia(q.risposte).catch(() => ({ ok: false, motivo: "rete" }));
+      q.invio = false;
+      if (r.ok || r.motivo === "gia_risposto") { q.inviato = true; q.risposte = {}; }
+      else q.errore = TESTI_QUESTIONARIO_BETA.errori[r.motivo] || TESTI_QUESTIONARIO_BETA.errori.rifiutato;
+      disegna();
+      fuoco(q.inviato ? "#questionario-beta-titolo" : ".questionario-beta [role=alert]");
+    },
+  });
 }
 
 // #6 v1.5 «Foto non sue» (linea B): avviso in home finché le proprie foto sono in controllo. Lo stato si legge una volta;

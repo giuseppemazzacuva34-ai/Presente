@@ -816,3 +816,10 @@ body:has(.chiamata.in-corso) { background: transparent; }
 .app .filo-lunedi .bottone { margin-top: auto; width: 100%; }
 /* Codici d'invito nel pannello (#8 passo 2): i link lunghi vanno a capo e si selezionano in un tocco. */
 .voce-coda code { word-break: break-all; user-select: all; font-size: 0.9rem; color: var(--avorio); }
+/* Questionario finale della beta (#8 v1.2 punto 2, linea A): scale a pallini che vanno a capo, area di tocco ≥ 44px. */
+.scala-questionario { border: 0; padding: 0; margin: 0 0 1.2rem; }
+.scala-questionario legend { font-size: 1rem; color: var(--avorio); margin-bottom: 0.4rem; padding: 0; }
+.scala-valori { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.scala-valori .casella { align-items: center; gap: 0.35rem; min-height: 44px; }
+.questionario-beta .domanda-testo { margin: 0 0 1.2rem; }
+.questionario-beta .domanda-testo label { display: block; margin-bottom: 0.4rem; color: var(--avorio); }
