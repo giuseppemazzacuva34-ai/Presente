@@ -38,6 +38,9 @@
 //        (già contestato, oltre 14 giorni o nessun «No» visibile). Senza porta: chi ha risposto non si nomina mai.
 //   GET  /app/api/incontro?contestazioni=1                                          → stato_contestazioni_no
 //        { ok: true, contestazioni: { <domanda>: { contestabile, stato } } }, mai id, nomi o date (soloContestazioni).
+//   GET  /app/api/incontro?controllo_foto=1                                         → controllo_foto
+//        #6 v1.5 «Foto non sue»: { ok: true, controllo: { attivo: false } | { attivo: true, scaduto } } della persona
+//        del token. Mai la data (direbbe quando è arrivato il secondo «No»), mai chi né quale incontro.
 //   Passo 2u (D143 B): il GET aggiunge a «incontro» locali [{ id, nome, indirizzo, tipo, fascia, da_verificare }] (quelli
 //   che chi legge può proporre) e locale_scelto { nome, indirizzo, da_verificare } | null, da locali_incontro. Se quella
 //   lettura non va, l'incontro si legge lo stesso, senza locali.
@@ -170,6 +173,7 @@ export async function incontroApi(request, env, f = fetch) {
   if (request.method === "GET" && new URL(request.url).searchParams.get("elenco") === "1") return elenco(s, chi, f);
   if (request.method === "GET" && new URL(request.url).searchParams.get("contestazioni") === "1") return contestazioni(s, chi, f);
   if (request.method === "GET" && new URL(request.url).searchParams.get("buca") === "1") return statoBuca(s, request, chi, f);
+  if (request.method === "GET" && new URL(request.url).searchParams.get("controllo_foto") === "1") return controlloFoto(s, chi, f);
   if (request.method === "GET") return stato(s, request, chi, f);
 
   const corpo = await leggiCorpo(request, CORPO_MASSIMO);
@@ -396,4 +400,17 @@ async function statoBuca(s, request, chi, f) {
     return riprova();
   }
   return risposta(200, { ok: true, contestazione: { contestabile: r.contestabile, stato } });
+}
+
+// #6 v1.5 «Foto non sue»: lo stato del proprio controllo. Il database dà { attivo, scade_il }; al telefono arriva solo
+// se è attivo e se il tempo consigliato (7 giorni) è passato. Forma sconosciuta → «riprova», mai «nessun controllo».
+async function controlloFoto(s, chi, f) {
+  const r = await rpc(s, "controllo_foto", { p_persona: chi.id }, f);
+  if (r && typeof r === "object" && !Array.isArray(r)) {
+    if (r.attivo === false) return risposta(200, { ok: true, controllo: { attivo: false } });
+    const scade = r.attivo === true && typeof r.scade_il === "string" ? Date.parse(r.scade_il) : NaN;
+    if (Number.isFinite(scade)) return risposta(200, { ok: true, controllo: { attivo: true, scaduto: scade <= Date.now() } });
+  }
+  if (r !== undefined) console.error("incontro: controllo_foto forma sconosciuta");
+  return riprova();
 }
