@@ -17,6 +17,12 @@ export const TESTI_CONTROLLO_FOTO = Object.freeze({
   chiudi: "Chiudi",
 });
 
+// Esito del controllo (punto 5 della v1.5): per ora solo «Verificata». «Non corrisponde» arriva con la foto (D160).
+export const TESTI_ESITO_FOTO = Object.freeze({
+  verificata: "Tutto a posto: puoi di nuovo entrare nelle stanze.",
+  ok: "Ho capito",
+});
+
 // Cosa mostrare in home: null senza controllo, altrimenti titolo, testo e (dopo i 7 giorni) la riga sul tempo passato.
 export function avvisoControllo(controllo) {
   if (!controllo || controllo.attivo !== true) return null;
@@ -47,7 +53,47 @@ export function creaControlloFoto({ token, fetch: f = globalThis.fetch }) {
       if (c.attivo === true && typeof c.scaduto === "boolean") return { ok: true, controllo: { attivo: true, scaduto: c.scaduto } };
       return { ok: false, motivo: "lettura" };
     },
+    // { ok: true, esito: "verificata" | null } oppure { ok: false, motivo }. Una forma sconosciuta non si mostra.
+    async leggiEsito() {
+      const t = await leggiToken();
+      if (!t) return { ok: false, motivo: "accesso" };
+      let r;
+      try {
+        r = await f(`${PERCORSO}?esito_foto=1`, { method: "GET", headers: { authorization: `Bearer ${t}` } });
+      } catch {
+        return { ok: false, motivo: "rete" };
+      }
+      if (r.status === 401) return { ok: false, motivo: "accesso" };
+      if (!r.ok) return { ok: false, motivo: "lettura" };
+      let corpo;
+      try { corpo = await r.json(); } catch { return { ok: false, motivo: "lettura" }; }
+      if (corpo && corpo.ok === true && (corpo.esito === null || corpo.esito === "verificata")) return { ok: true, esito: corpo.esito };
+      return { ok: false, motivo: "lettura" };
+    },
+    // «Ho capito»: l'esito non torna più. Il server sa chi è dal token.
+    async esitoVisto() {
+      const t = await leggiToken();
+      if (!t) return { ok: false, motivo: "accesso" };
+      let r;
+      try {
+        r = await f(PERCORSO, { method: "POST", headers: { authorization: `Bearer ${t}`, "content-type": "application/json" },
+          body: JSON.stringify({ azione: "esito_foto_visto" }) });
+      } catch {
+        return { ok: false, motivo: "rete" };
+      }
+      if (r.status === 401) return { ok: false, motivo: "accesso" };
+      return r.ok ? { ok: true } : { ok: false, motivo: "salvataggio" };
+    },
   };
+}
+
+// Passo 6: la riga dell'esito «Verificata», una volta sola, al posto dell'avviso. ok() = «Ho capito».
+export function vistaEsitoFoto(h, esito, { ok } = {}) {
+  if (esito !== "verificata") return null;
+  const E = TESTI_ESITO_FOTO;
+  return h("div", { classe: "riepilogo controllo-foto-esito", role: "status" },
+    h("p", {}, E.verificata),
+    h("button", { classe: "bottone-secondario", type: "button", onclick: ok }, E.ok));
 }
 
 // Passo 3: l'avviso in home, sopra «Ci sarò lunedì». «Perché?» apre un foglio sotto l'avviso, chiudibile con «Chiudi»

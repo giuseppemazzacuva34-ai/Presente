@@ -49,7 +49,7 @@ import { TESTI_FISSA, azioneRiga, rigaStato, giorniEOre, avvisiAppuntamenti, cre
 import { creaDomenicaSera, vistaDomenicaSera } from "./domenica_sera.js"; // schermata 35 (#349, linea C)
 import { TESTI_CONTESTA, LIMITI_CONTESTA, rigaContesta, testoValido } from "./contesta_no.js"; // #6 v1.3 punto 2 (linea B)
 import { TESTI_RIEPILOGO } from "./riepilogo_valutazioni.js"; // #6 v1.3 punto 2 (linea B)
-import { avvisoControllo, vistaAvvisoControllo } from "./controllo_foto.js"; // #6 v1.5 «Foto non sue» (linea B)
+import { avvisoControllo, vistaAvvisoControllo, vistaEsitoFoto } from "./controllo_foto.js"; // #6 v1.5 «Foto non sue» (linea B)
 import { vistaSfondoChiamata } from "./sfondo_chiamata.js"; // schermate 25, 29, 30 (#349, linea A)
 // Chiavi nella stanza (#5, linea «sviluppatore-c»): solo con il telefono acceso (accesso vero).
 let chiaviStanza = null;
@@ -2173,12 +2173,22 @@ function rivediStanza() {
 // #6 v1.5 «Foto non sue» (linea B): avviso in home finché le proprie foto sono in controllo. Lo stato si legge una volta;
 // se la lettura non va, nessun avviso (il database rifiuta comunque «Ci sarò lunedì» con il suo messaggio).
 let controlloFotoApi = null;
-const controlloFoto = { chiesto: false, stato: null, perche: false };
+const controlloFoto = { chiesto: false, stato: null, perche: false, esito: null };
 function bloccoControlloFoto() {
   if (!controlloFotoApi) return null;
   if (!controlloFoto.chiesto) {
     controlloFoto.chiesto = true;
     controlloFotoApi.leggi().then((r) => { if (r && r.ok) { controlloFoto.stato = r.controllo; disegna(); } }).catch(() => {});
+    // Punto 5: esito «Verificata», una volta sola. «Ho capito» lo toglie subito; se il salvataggio non va, torna alla
+    // prossima apertura (nessun danno: è solo un messaggio).
+    if (controlloFotoApi.leggiEsito) {
+      controlloFotoApi.leggiEsito().then((r) => { if (r && r.ok && r.esito) { controlloFoto.esito = r.esito; disegna(); } }).catch(() => {});
+    }
+  }
+  if (controlloFoto.esito && !(controlloFoto.stato && controlloFoto.stato.attivo)) {
+    return vistaEsitoFoto(h, controlloFoto.esito, {
+      ok: () => { controlloFoto.esito = null; disegna(); controlloFotoApi.esitoVisto().catch(() => {}); },
+    });
   }
   return vistaAvvisoControllo(h, avvisoControllo(controlloFoto.stato), {
     perche: controlloFoto.perche,
