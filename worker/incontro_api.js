@@ -39,6 +39,8 @@
 //   GET  /app/api/incontro?contestazioni=1                                          → stato_contestazioni_no
 //        { ok: true, contestazioni: { <domanda>: { contestabile, stato } } }, mai id, nomi o date (soloContestazioni).
 //   GET  /app/api/incontro?controllo_foto=1                                         → controllo_foto
+//   GET  /app/api/incontro?esito_foto=1                                             → esito_controllo_foto
+//   POST /app/api/incontro { azione: "esito_foto_visto" }                           → esito_controllo_foto_visto
 //        #6 v1.5 «Foto non sue»: { ok: true, controllo: { attivo: false } | { attivo: true, scaduto } } della persona
 //        del token. Mai la data (direbbe quando è arrivato il secondo «No»), mai chi né quale incontro.
 //   Passo 2u (D143 B): il GET aggiunge a «incontro» locali [{ id, nome, indirizzo, tipo, fascia, da_verificare }] (quelli
@@ -174,12 +176,14 @@ export async function incontroApi(request, env, f = fetch) {
   if (request.method === "GET" && new URL(request.url).searchParams.get("contestazioni") === "1") return contestazioni(s, chi, f);
   if (request.method === "GET" && new URL(request.url).searchParams.get("buca") === "1") return statoBuca(s, request, chi, f);
   if (request.method === "GET" && new URL(request.url).searchParams.get("controllo_foto") === "1") return controlloFoto(s, chi, f);
+  if (request.method === "GET" && new URL(request.url).searchParams.get("esito_foto") === "1") return esitoFoto(s, chi, f);
   if (request.method === "GET") return stato(s, request, chi, f);
 
   const corpo = await leggiCorpo(request, CORPO_MASSIMO);
   if (corpo.errore) return corpo.errore;
   const { azione, porta } = corpo.dati || {};
   if (azione === "contesta") return contesta(s, chi, corpo.dati, f);
+  if (azione === "esito_foto_visto") return esitoFotoVisto(s, chi, f);
   if (!UUID.test(String(porta || ""))) return dati();
 
   if (azione === "proponi") {
@@ -412,5 +416,21 @@ async function controlloFoto(s, chi, f) {
     if (Number.isFinite(scade)) return risposta(200, { ok: true, controllo: { attivo: true, scaduto: scade <= Date.now() } });
   }
   if (r !== undefined) console.error("incontro: controllo_foto forma sconosciuta");
+  return riprova();
+}
+
+// #6 v1.5 punto 5: l'esito «Verificata», una volta sola (riga in cima all'app, D159 A). Solo 'verificata' o null.
+async function esitoFoto(s, chi, f) {
+  const r = await rpc(s, "esito_controllo_foto", { p_persona: chi.id }, f);
+  if (r === null || r === "verificata") return risposta(200, { ok: true, esito: r });
+  if (r !== undefined) console.error("incontro: esito_controllo_foto forma sconosciuta");
+  return riprova();
+}
+
+// «Ho capito»: l'esito non torna più. Sempre e solo per la persona del token.
+async function esitoFotoVisto(s, chi, f) {
+  const r = await rpc(s, "esito_controllo_foto_visto", { p_persona: chi.id }, f);
+  if (Number.isInteger(r) && r >= 0) return risposta(200, { ok: true });
+  if (r !== undefined) console.error("incontro: esito_controllo_foto_visto forma sconosciuta");
   return riprova();
 }
