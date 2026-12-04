@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   generaCodiceInvito, formatoInvito, pulisciInvito, improntaInvito, invitoScaduto, SCADENZA_INVITI, LUNGHEZZA_INVITO,
+  scadenzaInvito,
 } from "../worker/inviti_tester.js";
 import { personaAmmessa } from "../worker/accesso_tester.js";
 
@@ -62,6 +63,22 @@ test("scadenza: 6/12/2026 23:59:59 ora di Roma (22:59:59 UTC), fine della settim
   assert.equal(invitoScaduto(Date.parse("2026-11-30T12:00:00Z")), false);
   assert.equal(invitoScaduto(Date.parse("2026-12-06T22:59:59Z")), false);
   assert.equal(invitoScaduto(Date.parse("2026-12-06T23:00:00Z")), true);
+});
+
+test("scadenza v1.2: creato l'8/12 alle 10:00 vale fino al 15/12 23:59 di Roma, il 16/12 alle 00:00 è scaduto", () => {
+  const s = scadenzaInvito(Date.parse("2026-12-08T10:00:00+01:00"));
+  assert.equal(new Date(s).toISOString(), "2026-12-15T22:59:59.999Z");
+  assert.ok(Date.parse("2026-12-16T00:00:00+01:00") > s);
+});
+
+test("scadenza v1.2: creato fino al 6/12 (ora di Roma) vale fino al 6/12 23:59; dal 7/12 sette giorni", () => {
+  assert.equal(new Date(scadenzaInvito(Date.parse("2026-12-02T09:00:00+01:00"))).toISOString(), "2026-12-06T22:59:59.999Z");
+  assert.equal(new Date(scadenzaInvito(Date.parse("2026-12-06T23:30:00+01:00"))).toISOString(), "2026-12-06T22:59:59.999Z");
+  assert.equal(new Date(scadenzaInvito(Date.parse("2026-12-07T00:10:00+01:00"))).toISOString(), "2026-12-14T22:59:59.999Z");
+});
+
+test("scadenza v1.2: in ora legale resta alle 23:59 di Roma", () => {
+  assert.equal(new Date(scadenzaInvito(Date.parse("2027-03-30T12:00:00+02:00"))).toISOString(), "2027-04-06T21:59:59.999Z");
 });
 
 const TESTER = { ACCESSO_APP: "tester", EMAIL_TESTER: "giuseppe@example.com" };
