@@ -71,10 +71,15 @@ test("scadenza v1.2: creato l'8/12 alle 10:00 vale fino al 15/12 23:59 di Roma, 
   assert.ok(Date.parse("2026-12-16T00:00:00+01:00") > s);
 });
 
-test("scadenza v1.2: creato fino al 6/12 (ora di Roma) vale fino al 6/12 23:59; dal 7/12 sette giorni", () => {
-  assert.equal(new Date(scadenzaInvito(Date.parse("2026-12-02T09:00:00+01:00"))).toISOString(), "2026-12-06T22:59:59.999Z");
-  assert.equal(new Date(scadenzaInvito(Date.parse("2026-12-06T23:30:00+01:00"))).toISOString(), "2026-12-06T22:59:59.999Z");
+test("scadenza v1.2 (regola confermata il 4/12): il più tardi tra 6/12 23:59 e creazione + 7 giorni, anche per l'onda 1", () => {
+  // Onda 1 creata il 4-6/12: sette giorni pieni, il codice non nasce mai «corto».
+  assert.equal(new Date(scadenzaInvito(Date.parse("2026-12-04T18:00:00+01:00"))).toISOString(), "2026-12-11T22:59:59.999Z");
+  assert.equal(new Date(scadenzaInvito(Date.parse("2026-12-05T10:00:00+01:00"))).toISOString(), "2026-12-12T22:59:59.999Z");
+  assert.equal(new Date(scadenzaInvito(Date.parse("2026-12-06T23:30:00+01:00"))).toISOString(), "2026-12-13T22:59:59.999Z");
   assert.equal(new Date(scadenzaInvito(Date.parse("2026-12-07T00:10:00+01:00"))).toISOString(), "2026-12-14T22:59:59.999Z");
+  // Prima del 29/11 vince il 6/12 23:59.
+  assert.equal(new Date(scadenzaInvito(Date.parse("2026-11-28T12:00:00+01:00"))).toISOString(), "2026-12-06T22:59:59.999Z");
+  assert.equal(new Date(scadenzaInvito(Date.parse("2026-11-30T12:00:00+01:00"))).toISOString(), "2026-12-07T22:59:59.999Z");
 });
 
 test("scadenza v1.2: in ora legale resta alle 23:59 di Roma", () => {
