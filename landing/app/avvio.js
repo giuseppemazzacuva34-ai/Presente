@@ -36,6 +36,7 @@ import { creaRegaliStanza } from "/app/moduli/regali_stanza.js";
 import { creaStoricoRegali } from "/app/moduli/storico_regali.js";
 import { creaRiepilogo } from "/app/moduli/riepilogo_valutazioni.js";
 import { creaContesta } from "/app/moduli/contesta_no.js";
+import { creaControlloFoto } from "/app/moduli/controllo_foto.js"; // #6 v1.5 (linea B)
 import { creaContestaBuca, creaFoglioBuca } from "/app/moduli/contesta_buca.js";
 import { creaClientCambio, creaFoglioCambio } from "/app/moduli/cambia_luogo.js";
 import { creaClientAvviso, creaFoglioAvviso } from "/app/moduli/avvisa_qui.js";
@@ -164,6 +165,8 @@ async function preparaAccesso() {
     const riepilogo = creaRiepilogo({ token: () => accesso.token(), fetch: window.fetch.bind(window) });
     // «Contesta» un «No» (#6 spec v1.3 punto 2, linea B): stato e invio via Worker col proprio token, insieme al riepilogo.
     riepilogo.contesta = creaContesta({ token: () => accesso.token(), fetch: window.fetch.bind(window) });
+    // «Foto non sue» (#6 v1.5, linea B): se le proprie foto sono in controllo, avviso in home sopra «Ci sarò lunedì».
+    riepilogo.controlloFoto = creaControlloFoto({ token: () => accesso.token(), fetch: window.fetch.bind(window) });
     // «Ero lì» / «Non riesco a fare il check-in» (#6 spec v1.4, linea B): foglio dentro «Il vostro incontro».
     incontro.buca = creaFoglioBuca({ client: creaContestaBuca({ token: () => accesso.token(), fetch: window.fetch.bind(window) }),
       aggiorna: () => incontroCambiato() });

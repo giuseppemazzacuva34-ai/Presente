@@ -49,3 +49,22 @@ export function creaControlloFoto({ token, fetch: f = globalThis.fetch }) {
     },
   };
 }
+
+// Passo 3: l'avviso in home, sopra «Ci sarò lunedì». «Perché?» apre un foglio sotto l'avviso, chiudibile con «Chiudi»
+// o con Esc. «Fai la foto» arriva con la foto di controllo (D160). h è la funzione della pagina che crea gli elementi.
+export function vistaAvvisoControllo(h, avviso, { perche = false, apri, chiudi } = {}) {
+  if (!avviso) return null;
+  const T = TESTI_CONTROLLO_FOTO;
+  const id = "controllo-foto-perche";
+  return h("div", { classe: "riepilogo controllo-foto", role: "region", "aria-label": avviso.titolo },
+    h("p", {}, h("strong", {}, avviso.titolo)),
+    h("p", {}, avviso.testo),
+    avviso.scaduto ? h("p", { classe: "nota" }, avviso.scaduto) : null,
+    h("button", { classe: "link", type: "button", "aria-expanded": perche ? "true" : "false", "aria-controls": id,
+      onclick: perche ? chiudi : apri }, T.perche),
+    perche
+      ? h("div", { id, classe: "foglio-perche", tabindex: "-1", onkeydown: (e) => { if (e && e.key === "Escape") chiudi(); } },
+        h("p", {}, T.foglioPerche),
+        h("button", { classe: "bottone-secondario", type: "button", onclick: chiudi }, T.chiudi))
+      : null);
+}
