@@ -15,6 +15,8 @@ export const TESTI_CONTROLLO_FOTO = Object.freeze({
   ciSaro: "Per ora non puoi entrare in una nuova stanza: prima serve la foto.",
   scaduto: "Il tempo consigliato è passato: puoi mandare la foto quando vuoi.",
   chiudi: "Chiudi",
+  // Collegamento al «Contesta» della v1.3 dal foglio «Perché?» (punto 3). Etichetta provvisoria: la spec non la dà.
+  contesta: "Vai a «Contesta»",
 });
 
 // Esito del controllo (punto 5 della v1.5): per ora solo «Verificata». «Non corrisponde» arriva con la foto (D160).
@@ -98,7 +100,9 @@ export function vistaEsitoFoto(h, esito, { ok } = {}) {
 
 // Passo 3: l'avviso in home, sopra «Ci sarò lunedì». «Perché?» apre un foglio sotto l'avviso, chiudibile con «Chiudi»
 // o con Esc. «Fai la foto» arriva con la foto di controllo (D160). h è la funzione della pagina che crea gli elementi.
-export function vistaAvvisoControllo(h, avviso, { perche = false, apri, chiudi } = {}) {
+// contesta: funzione che porta al riquadro «Dopo i tuoi incontri»; senza un «No» contestabile non si passa e il
+// pulsante non c'è.
+export function vistaAvvisoControllo(h, avviso, { perche = false, apri, chiudi, contesta = null } = {}) {
   if (!avviso) return null;
   const T = TESTI_CONTROLLO_FOTO;
   const id = "controllo-foto-perche";
@@ -111,6 +115,7 @@ export function vistaAvvisoControllo(h, avviso, { perche = false, apri, chiudi }
     perche
       ? h("div", { id, classe: "foglio-perche", tabindex: "-1", onkeydown: (e) => { if (e && e.key === "Escape") chiudi(); } },
         h("p", {}, T.foglioPerche),
+        typeof contesta === "function" ? h("button", { classe: "link", type: "button", onclick: contesta }, T.contesta) : null,
         h("button", { classe: "bottone-secondario", type: "button", onclick: chiudi }, T.chiudi))
       : null);
 }

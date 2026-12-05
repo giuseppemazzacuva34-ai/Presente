@@ -1881,7 +1881,7 @@ function bloccoRiepilogoMio() {
   const righe = [...riepilogoStato.righe.bollini.map((t) => h("li", {}, t)), ...righeNo.map(rigaNo),
     ...esiti.map((t) => h("li", { classe: "nota" }, t))];
   if (!righe.length) return null;
-  return h("div", { classe: "riepilogo", role: "region", "aria-label": "Dopo i tuoi incontri" },
+  return h("div", { classe: "riepilogo", role: "region", "aria-label": "Dopo i tuoi incontri", id: "dopo-i-tuoi-incontri", tabindex: "-1" },
     h("h2", {}, "Dopo i tuoi incontri"),
     h("ul", {}, righe),
     h("p", { classe: "nota" }, "Lo vedi solo tu."));
@@ -2237,5 +2237,14 @@ function bloccoControlloFoto() {
     perche: controlloFoto.perche,
     apri: () => { controlloFoto.perche = true; disegna(); const f = document.getElementById("controllo-foto-perche"); if (f) f.focus(); },
     chiudi: () => { controlloFoto.perche = false; disegna(); },
+    contesta: noDaContestare() ? vaiAContesta : null, // punto 3: link al «Contesta» della v1.3
   });
+}
+// Vero solo se nel riquadro «Dopo i tuoi incontri» c'è almeno un «No» con il pulsante «Contesta».
+function noDaContestare() { return Boolean(contestaNo) && righeNoContestabili().some((x) => rigaContesta(contesta.stato, x.k).bottone === "contesta"); }
+function vaiAContesta() {
+  controlloFoto.perche = false;
+  disegna();
+  const r = document.getElementById("dopo-i-tuoi-incontri");
+  if (r) { r.scrollIntoView({ block: "start" }); r.focus(); }
 }
