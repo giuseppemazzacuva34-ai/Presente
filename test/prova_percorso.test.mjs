@@ -24,6 +24,7 @@ function sitoFinto(sovrascrivi = {}) {
       return Response.json({ ok: false, motivo: "non_aperto" });
     }
     if (chiave === "GET /app/api/chiavi") return Response.json({ ok: false, motivo: "accesso" }, { status: 401 });
+    if (chiave === "GET /app/moduli/questionario_beta.js") return new Response("export function creaQuestionarioBeta() {}", { status: 200, headers: { "content-type": "text/javascript" } });
     return new Response("no", { status: 404 });
   };
   return { f, chiamate };
@@ -45,6 +46,7 @@ test("sito sano: tutti i passi ok", async () => {
     ["fuori_elenco", true],
     ["invito_inesistente", true],
     ["api_senza_token", true],
+    ["questionario_beta", true],
   ]);
   // Al massimo 3 richieste a /app/api/accesso (limite 5 al minuto), e mai con un indirizzo che non sia .invalid.
   const accessi = chiamate.filter((c) => c.percorso === "/app/api/accesso");
@@ -84,7 +86,7 @@ test("API senza token che risponde 200: fallisce", async () => {
 test("rete giù: nessuna eccezione, tutti i passi falliti con «rete»", async () => {
   const f = async () => { throw new TypeError("fetch failed"); };
   const esiti = await provaPercorso({ base: BASE, f });
-  assert.equal(esiti.length, 6);
+  assert.equal(esiti.length, 7);
   assert.ok(esiti.every((e) => e.ok === false && e.visto === "rete"));
 });
 
@@ -93,4 +95,13 @@ test("riassunto: tabella in markdown, esito complessivo", () => {
   assert.equal(r.ok, false);
   assert.match(r.tabella, /\| app \| ✅ \| 200 \|/);
   assert.match(r.tabella, /\| config \| ❌ \| accesso=false \|/);
+});
+
+test("questionario finale della beta non pubblicato (404 o file sbagliato): il passo «questionario_beta» fallisce", async () => {
+  for (const risposta of [() => new Response("no", { status: 404 }), () => new Response("export const altro = 1;", { status: 200 })]) {
+    const { f } = sitoFinto({ "GET /app/moduli/questionario_beta.js": risposta });
+    const esiti = await provaPercorso({ base: BASE, f });
+    const q = esiti.find((e) => e.passo === "questionario_beta");
+    assert.equal(q?.ok, false);
+  }
 });
