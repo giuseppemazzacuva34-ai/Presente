@@ -10,6 +10,8 @@
 //   5. invito_inesistente → lo stesso indirizzo con un codice che non esiste riceve «invito_assente»
 //      (la risposta passa dal database: stato_invito_tester)
 //   6. api_senza_token → un'API dell'app senza token risponde 401
+//   7. questionario_beta → il modulo del questionario finale della beta (#596) è pubblicato (200, contiene
+//      creaQuestionarioBeta). Le domande si vedono solo nella finestra in questionario_beta_finestra.
 // Non tocca «/» (conterebbe una visita), né /iscrizione o /completa (lista d'attesa). 3 richieste ad /app/api/accesso
 // (il limite è 5 al minuto). La parte «profilo completo → stanza» la dice la Action «Stanze» in modo prova (solo numeri).
 
@@ -60,6 +62,10 @@ export async function provaPercorso({ base = ORIGINE, f = fetch } = {}) {
 
   const api = await chiedi(f, `${base}/app/api/chiavi`, { method: "GET" });
   passo("api_senza_token", api, (r) => r.stato === 401, (r) => `${r.stato} ${motivo(r)}`);
+
+  const qb = await chiedi(f, `${base}/app/moduli/questionario_beta.js?prova=${Date.now()}`, { method: "GET" });
+  passo("questionario_beta", qb, (r) => r.stato === 200 && typeof r.corpo === "string" && r.corpo.includes("creaQuestionarioBeta"),
+    (r) => String(r.stato));
 
   return esiti;
 }

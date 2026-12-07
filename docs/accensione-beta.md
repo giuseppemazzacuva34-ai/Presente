@@ -59,7 +59,7 @@ i dati e ok del legale, con una decisione di Giuseppe. L'1/12 è passato senza q
 ## Come controllare prima e dopo
 
 - **Actions → «Prova percorso»** (`.github/workflows/prova-percorso.yml`): rifà in produzione il percorso di un tester
-  senza dati personali (app, config, accesso fuori elenco, invito inesistente, API senza token), poi conta i codici
+  senza dati personali (app, config, accesso fuori elenco, invito inesistente, API senza token, modulo del questionario finale della beta pubblicato), poi conta i codici
   d'invito e le stanze che si formerebbero lunedì (solo numeri). Con «si» il passo `config` e i due passi d'accesso
   diventano rossi **apposta**: lo script va aggiornato nella stessa PR del cambio.
 - **Actions → «Verifica segreti»**: chiavi, impostazioni di Supabase Auth, ultimi errori di accesso.
