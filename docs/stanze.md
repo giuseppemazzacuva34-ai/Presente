@@ -135,6 +135,28 @@ chi entra in **famiglie**: mista (uomini→donne, donne→uomini), dedicata uomi
 - Prove: `test/famiglie_stanze.test.mjs` (criteri 6, 7, 8, 9 della spec e conteggi per famiglia),
   `supabase/test/prova_conteggi_famiglie.sql`.
 
+## Età vicina e «cosa cerco» (#3 spec v1.5 DEFINITIVA, D146 A, 22/11)
+
+Passo 3 della spec (formazione delle stanze), fatto l'8/12. In `componi()` (`api/stanze.js`) ogni nuovo ingresso nella
+stanza si cerca per livelli, dal più stretto:
+
+1. filtri reciproci (genere, età, raggio, esclusi): rigidi come prima, nessun livello li scavalca;
+2. stesso «cosa cerco» (`filtri.cosa_cerco`: storia seria / senza fretta; chi non ha risposto non separa nessuno);
+3. età vicina: al massimo **12 anni** tra il più giovane e il più grande della stanza;
+4. a parità di legami: età più vicina, poi affinità del questionario (come prima).
+
+Se a un livello non c'è nessuno, l'età si allarga di 4 anni alla volta (16, 20… fino a 44, poi senza limite); poi si
+accetta «cosa cerco» diverso, ripartendo dall'età più stretta. A parità di legami il seme della stanza è il più giovane:
+le stanze si formano per età vicine senza fasce fisse. Soglia di 36 e contatore «mancano N» invariati; sotto 6 la stanza
+non si forma (come prima). Con 1.000 profili inventati: stesso tempo di prima (~6 s), 79 stanze invece di 74.
+
+- Database: `righe_settimana()` passa in più `cosa_cerco` (migrazione `20261208230000_righe_settimana_cosa_cerco.sql`,
+  solo server); `persona()` in `api/settimana.js` lo porta al calcolo. Non si mostra a nessuno.
+- Prove: `test/stanze_eta_vicina.test.mjs` (criteri 4, 5, 6 della spec), `test/settimana.test.mjs`,
+  `supabase/test/prova_righe_settimana_cosa_cerco.sql`.
+- Restano della v1.5: iscrizione solo 18–60 (passo «Data di nascita»), filtri «da / a» 18–60 con migrazione dei valori
+  vecchi, proposta iniziale età ± 7.
+
 ## Punti aperti
 
 - «non binario» e «mi descrivo» rientrano in chi vuole incontrare «Persone non binarie» (o «tutti», testo di prima).

@@ -205,3 +205,12 @@ test("il diario non entra: nessuna funzione lo riceve né lo legge", async () =>
   const codice = await readFile(new URL("../api/settimana.js", import.meta.url), "utf8");
   assert.ok(!/diari/i.test(codice.replace(/\/\/.*$/gm, "")), "nessun riferimento al diario fuori dai commenti");
 });
+
+test("#3 v1.5: «cosa cerco» dei filtri arriva al lavoro del lunedì (null se non c'è)", () => {
+  const r = casuale(15);
+  const riga = rigaDiProva(1, r, { filtri: { cosa_cerco: "storia_seria" } });
+  const q = questionarioInVigore(riga.questionario, LUNEDI);
+  assert.equal(persona({ ...riga, questionario: q }, LUNEDI).cosa_cerco, "storia_seria");
+  const senza = rigaDiProva(2, r);
+  assert.equal(persona({ ...senza, questionario: questionarioInVigore(senza.questionario, LUNEDI) }, LUNEDI).cosa_cerco, null);
+});

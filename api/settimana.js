@@ -59,6 +59,7 @@ export function persona({ profilo, filtri, questionario }, apertura, stanzePrece
   return {
     id: profilo.id, eta, presento: profilo.mi_presento_come, zona, citta, paese: profilo.paese || "IT",
     cerco: filtri.cerco, eta_min: filtri.eta_min ?? 18, eta_max: filtri.eta_max ?? 99, raggio: filtri.raggio, stanzePrecedenti,
+    cosa_cerco: filtri.cosa_cerco ?? null, // #3 v1.5: solo per formare le stanze, mai mostrato
   };
 }
 
