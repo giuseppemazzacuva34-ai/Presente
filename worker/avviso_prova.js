@@ -2,12 +2,17 @@
 // Richiesta del Coordinatore del 25/11, dopo che Giuseppe ha inserito BREVO_API_KEY ed EMAIL_SICUREZZA (az-brevo-chiave):
 // controllare che gli avvisi arrivino davvero alla casella della sicurezza prima della beta.
 // Il cron di ogni minuto (CRON_AVVISI) manda UNA email solo nel minuto scritto in AVVISO_PROVA (wrangler.jsonc,
-// formato AAAA-MM-GGThh:mmZ, ora UTC): passato quel minuto non parte più nulla. Funziona anche con l'app spenta perché
+// formato AAAA-MM-GGThh:mmZ, ora UTC): passato quel minuto non parte più nulla. Con "ogni giorno hh:mmZ" ne manda una
+// al giorno in quel minuto finché un esito non è «spedito». Funziona anche con l'app spenta perché
 // non tocca il database né gli utenti: solo la casella della sicurezza. Nel testo nessun dato; nei log solo codici.
 
 const ATTESA_MS = 10000;
 const MITTENTE = { name: "Presente · sicurezza", email: "ciao@presenteincontri.app" }; // come avvisi_sicurezza.js
 const MINUTO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z$/;
+// Modo «ogni giorno» (richiesta del Coordinatore dell'8/12): AVVISO_PROVA = "ogni giorno hh:mmZ" (ora UTC).
+// Una email al giorno in quel minuto finché in D1 non c'è un esito «spedito»; poi si ferma da sola.
+const OGNI_GIORNO = /^ogni giorno ([01]\d|2[0-3]):([0-5]\d)Z$/;
+const GIA_SPEDITO = "SELECT 1 AS si FROM esiti_prova_avvisi WHERE esito = 'spedito' LIMIT 1";
 
 export const TESTO_PROVA = Object.freeze({
   oggetto: "Presente · avviso di sicurezza (prova)",
@@ -35,6 +40,29 @@ async function salvaEsito(env, minuto, esito, http = 0, codice = "") {
   }
 }
 
+// true se una prova è già stata spedita. Senza database, o se la lettura non riesce, si riprova (false).
+async function giaSpedito(env) {
+  if (!env.DB) return false;
+  try {
+    await env.DB.prepare(SCHEMA_ESITI).run();
+    return Boolean(await env.DB.prepare(GIA_SPEDITO).first());
+  } catch (e) {
+    console.error("avviso di prova: esiti non letti", e && e.name);
+    return false;
+  }
+}
+
+// Il minuto della prova che vale per «quando», nel formato AAAA-MM-GGThh:mmZ; "" se in quel minuto non c'è prova.
+function minutoDellaProva(prova, quando) {
+  const minutoEvento = Math.floor(quando / 60000);
+  if (MINUTO.test(prova)) return minutoEvento === Math.floor(Date.parse(prova.replace("Z", ":00Z")) / 60000) ? prova : "";
+  const g = OGNI_GIORNO.exec(prova);
+  if (!g) return "";
+  const d = new Date(minutoEvento * 60000);
+  if (d.getUTCHours() !== Number(g[1]) || d.getUTCMinutes() !== Number(g[2])) return "";
+  return `${d.toISOString().slice(0, 10)}T${g[1]}:${g[2]}Z`;
+}
+
 async function codiceBrevo(r) {
   try {
     const j = await r.json();
@@ -44,11 +72,14 @@ async function codiceBrevo(r) {
   }
 }
 
-// quando: ms dell'evento del cron. Restituisce { esito: "spento" | "segreti_mancanti" | "spedito" | "errore" }.
+// quando: ms dell'evento del cron.
+// Restituisce { esito: "spento" | "gia_spedito" | "segreti_mancanti" | "spedito" | "errore" }.
 export async function avvisoDiProva(env, quando, f = fetch) {
-  const prova = env && typeof env.AVVISO_PROVA === "string" ? env.AVVISO_PROVA.trim() : "";
-  if (!MINUTO.test(prova) || !Number.isFinite(quando)) return { esito: "spento" };
-  if (Math.floor(quando / 60000) !== Math.floor(Date.parse(prova.replace("Z", ":00Z")) / 60000)) return { esito: "spento" };
+  const valore = env && typeof env.AVVISO_PROVA === "string" ? env.AVVISO_PROVA.trim() : "";
+  if (!Number.isFinite(quando)) return { esito: "spento" };
+  const prova = minutoDellaProva(valore, quando);
+  if (!prova) return { esito: "spento" };
+  if (OGNI_GIORNO.test(valore) && (await giaSpedito(env))) return { esito: "gia_spedito" };
   if (!env.BREVO_API_KEY || !env.EMAIL_SICUREZZA) {
     console.error("avviso di prova: segreti mancanti");
     await salvaEsito(env, prova, "segreti_mancanti");

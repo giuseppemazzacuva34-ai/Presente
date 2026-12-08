@@ -66,7 +66,7 @@ test("il testo è solo una prova: niente nomi, email o numeri di segnalazioni", 
 
 test("il cron di ogni minuto manda la prova anche con l'app spenta; AVVISO_PROVA è in wrangler.jsonc", async () => {
   const wr = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-  assert.match(wr, /"AVVISO_PROVA": "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z"/);
+  assert.match(wr, /"AVVISO_PROVA": "(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z|ogni giorno \d{2}:\d{2}Z)"/);
   const viste = [];
   const fetchVero = globalThis.fetch;
   globalThis.fetch = async (url) => { viste.push(String(url)); return new Response("{}", { status: 201 }); };
