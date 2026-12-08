@@ -182,9 +182,21 @@ export function gruppiPerFamiglia(persone, famiglia, { conto = contaPerZonaEFami
 
 // ── Composizione delle stanze di un gruppo (lavoro del lunedì). ──
 // Greedy deterministico: parte da chi ha meno compatibili (il più difficile da sistemare), aggiunge chi ha più legami
-// con chi è già dentro (a parità: affinità media più alta), fino a 12. Poi toglie chi ha meno di 4 compatibili nella stanza;
+// con chi è già dentro (a parità: età più vicina, poi affinità media più alta), fino a 12.
+// #3 spec v1.5 (D146 A): ogni nuovo ingresso si cerca prima con lo stesso «cosa cerco» e al massimo 12 anni tra il più
+// giovane e il più grande della stanza; se nessuno va bene si allarga l'età di 4 anni alla volta (16, 20…), poi si
+// accetta «cosa cerco» diverso (di nuovo dall'età più stretta). I filtri reciproci restano sempre rigidi: questi livelli
+// scelgono solo tra chi è già ammesso. «cosa cerco» mancante (profili di prima) non separa nessuno. Poi toglie chi ha meno di 4 compatibili nella stanza;
 // sotto 6 la stanza non si forma e le persone restano per un altro tentativo o in attesa per lunedì prossimo.
 // affinitaDi(a, b): numero 0–100 (di solito la funzione del questionario, la stessa testata nella #2).
+export const ETA_VICINA = Object.freeze({ anni: 12, allarga: 4, fino: 44 });
+const LIVELLI = (() => {
+  const anni = [];
+  for (let a = ETA_VICINA.anni; a <= ETA_VICINA.fino; a += ETA_VICINA.allarga) anni.push(a);
+  anni.push(Infinity);
+  return Object.freeze([...anni.map((a) => ({ anni: a, stessoCosa: true })), ...anni.map((a) => ({ anni: a, stessoCosa: false }))]);
+})();
+
 export function componi(persone, { esclusi = new Set(), affinitaDi = () => 50 } = {}) {
   const perId = new Map(persone.map((p) => [p.id, p]));
   const vicini = new Map(persone.map((p) => [p.id, new Set()]));
@@ -211,19 +223,33 @@ export function componi(persone, { esclusi = new Set(), affinitaDi = () => 50 } 
   for (;;) {
     const semi = [...liberi].filter((id) => !scartatiComeSeme.has(id) && legamiLiberi(id) >= STANZA.compatibiliMinimi);
     if (!semi.length) break;
-    semi.sort((x, y) => legamiLiberi(x) - legamiLiberi(y) || String(x).localeCompare(String(y)));
+    // A parità di legami si parte dal più giovane (#3 v1.5): le stanze si formano per età vicine, senza fasce fisse.
+    semi.sort((x, y) => legamiLiberi(x) - legamiLiberi(y) || (perId.get(x).eta ?? 0) - (perId.get(y).eta ?? 0) || String(x).localeCompare(String(y)));
     const seme = semi[0];
     const dentro = [seme];
     while (dentro.length < STANZA.massimo) {
-      let migliore = null, punti = -1, media = -1;
-      for (const c of liberi) {
-        if (dentro.includes(c) || !dentro.every((d) => ammessi.get(c).has(d))) continue;
-        const legami = dentro.filter((d) => vicini.get(c).has(d)).length;
-        if (!legami) continue;
-        const m = dentro.reduce((s, d) => s + (vicini.get(c).has(d) ? aff(c, d) : 0), 0) / legami;
-        if (legami > punti || (legami === punti && (m > media || (m === media && String(c) < String(migliore))))) {
-          migliore = c; punti = legami; media = m;
+      const etaDentro = dentro.map((d) => perId.get(d).eta);
+      const piuGiovane = Math.min(...etaDentro), piuGrande = Math.max(...etaDentro);
+      const cosaDentro = new Set(dentro.map((d) => perId.get(d).cosa_cerco).filter(Boolean));
+      let migliore = null;
+      for (const livello of LIVELLI) {
+        let punti = -1, ampiezza = Infinity, media = -1;
+        for (const c of liberi) {
+          if (dentro.includes(c) || !dentro.every((d) => ammessi.get(c).has(d))) continue;
+          const legami = dentro.filter((d) => vicini.get(c).has(d)).length;
+          if (!legami) continue;
+          const eta = perId.get(c).eta;
+          const amp = Math.max(piuGrande, eta) - Math.min(piuGiovane, eta);
+          if (!(amp <= livello.anni)) continue;
+          const cosa = perId.get(c).cosa_cerco;
+          if (livello.stessoCosa && cosa && cosaDentro.size && !cosaDentro.has(cosa)) continue;
+          const m = dentro.reduce((s, d) => s + (vicini.get(c).has(d) ? aff(c, d) : 0), 0) / legami;
+          if (legami > punti || (legami === punti && (amp < ampiezza || (amp === ampiezza &&
+              (m > media || (m === media && String(c) < String(migliore))))))) {
+            migliore = c; punti = legami; ampiezza = amp; media = m;
+          }
         }
+        if (migliore !== null) break;
       }
       if (migliore === null) break;
       dentro.push(migliore);
