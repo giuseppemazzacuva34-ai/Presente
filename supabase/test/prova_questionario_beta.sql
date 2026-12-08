@@ -1,5 +1,5 @@
 -- Test del questionario finale della beta (issue #8 v1.2 del CPO, punto 2). Linea «sviluppatore», passo 1 (database).
--- Lo vede e lo compila solo chi è stato in una stanza della settimana scelta, solo nella finestra (dom 13/12 21:30 di
+-- Lo vede e lo compila solo chi è stato in una stanza della settimana scelta, solo nella finestra (dom 20/12 21:30 di
 -- Roma, per 7 giorni), una volta sola. Scrive solo la persona; nessuno lo legge dal browser; il server legge solo medie,
 -- conteggi e testi senza persona. Si cancella con l'account. Dati inventati, Postgres di prova.
 \set ON_ERROR_STOP on
@@ -25,10 +25,12 @@ create function pg_temp.p(n integer) returns uuid language sql immutable as $$
 $$;
 
 begin;
--- Valori della migrazione: stanze aperte dal 7/12 al 13/12, finestra dal 13/12 21:30 al 20/12 21:30 (ora di Roma).
-select pg_temp.ok((select stanze_dal = '2026-12-06 23:00:00+00' and stanze_al = '2026-12-13 23:00:00+00'
-                     and apre = '2026-12-13 20:30:00+00' and chiude = '2026-12-20 20:30:00+00'
-                   from public.questionario_beta_finestra), 'finestra della spec v1.2 (13/12 21:30 di Roma, 7 giorni)');
+-- Valori dopo lo spostamento (D161 A, prima stanza lunedì 14/12): stanze aperte dal 14/12 al 20/12, finestra dal
+-- 20/12 21:30 al 27/12 21:30 (ora di Roma). Una riga sola.
+select pg_temp.ok((select count(*) = 1 from public.questionario_beta_finestra), 'una sola finestra');
+select pg_temp.ok((select stanze_dal = '2026-12-13 23:00:00+00' and stanze_al = '2026-12-20 23:00:00+00'
+                     and apre = '2026-12-20 20:30:00+00' and chiude = '2026-12-27 20:30:00+00'
+                   from public.questionario_beta_finestra), 'finestra spostata di una settimana (20/12 21:30 di Roma, 7 giorni)');
 
 insert into auth.users (id, email) select pg_temp.p(n), 'qb' || n || '@example.com' from generate_series(1, 4) n;
 insert into public.profili (id, nome, data_nascita, provincia, mi_presento_come)
