@@ -154,8 +154,14 @@ non si forma (come prima). Con 1.000 profili inventati: stesso tempo di prima (~
   solo server); `persona()` in `api/settimana.js` lo porta al calcolo. Non si mostra a nessuno.
 - Prove: `test/stanze_eta_vicina.test.mjs` (criteri 4, 5, 6 della spec), `test/settimana.test.mjs`,
   `supabase/test/prova_righe_settimana_cosa_cerco.sql`.
-- Restano della v1.5: iscrizione solo 18–60 (passo «Data di nascita»), filtri «da / a» 18–60 con migrazione dei valori
-  vecchi, proposta iniziale età ± 7.
+- **Iscrizione solo 18–60 (8/12, punto 1 della spec).** Al passo «Data di nascita» chi ha 61 anni compiuti vede
+  «Per ora Presente è per chi ha tra 18 e 60 anni. Ci dispiace.» (in `role="alert"`), con «Esci» e, se ha già un
+  account, «Elimina il mio account»: la data non si salva e il profilo non si completa. 60 anni e 364 giorni entra.
+  Calcolo in `landing/app/moduli/eta_iscrizione.js` (`esitoNascita`); il database rifiuta comunque la data oltre i 60
+  anni quando viene scritta (`controlla_profilo`, migrazione `20261208231500_eta_18_60.sql`). Chi è già iscritto e
+  compie 61 anni resta. Sotto i 18 tutto come prima. Prove: `test/eta_iscrizione.test.mjs`,
+  `supabase/test/prova_eta_18_60.sql`.
+- Restano della v1.5: filtri «da / a» 18–60 con migrazione dei valori vecchi, proposta iniziale età ± 7.
 
 ## Punti aperti
 

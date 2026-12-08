@@ -52,6 +52,7 @@ import { TESTI_RIEPILOGO } from "./riepilogo_valutazioni.js"; // #6 v1.3 punto 2
 import { avvisoControllo, vistaAvvisoControllo, vistaEsitoFoto } from "./controllo_foto.js"; // #6 v1.5 «Foto non sue» (linea B)
 import { vistaRigaQuestionario, vistaQuestionario, TESTI_QUESTIONARIO_BETA } from "./questionario_beta.js"; // #8 v1.2 (linea A)
 import { vistaSfondoChiamata } from "./sfondo_chiamata.js"; // schermate 25, 29, 30 (#349, linea A)
+import { esitoNascita, TESTI_OLTRE } from "./eta_iscrizione.js"; // #3 v1.5 punto 1: solo 18–60 anni (linea A)
 // Chiavi nella stanza (#5, linea «sviluppatore-c»): solo con il telefono acceso (accesso vero).
 let chiaviStanza = null;
 // «I tuoi appunti» sulla scheda (#5 passo 3, linea «sviluppatore-c»): solo con il telefono acceso.
@@ -107,7 +108,7 @@ function h(tag, attributi = {}, ...figli) {
 const stato = {
   passo: 0,
   email: "",
-  dataNascita: "", giorno: "", mese: "", anno: "", minorenne: false,
+  dataNascita: "", giorno: "", mese: "", anno: "", minorenne: false, oltreEta: false,
   regole: false,
   // Provincia (spec v1.3): sigla scelta, testo nel campo, sigla arrivata dalla lista d'attesa (solo la sigla, dal server).
   nome: "", provincia: "", provinciaTesto: "", provinciaLista: "", provinciaSalvata: "", miPresento: "", miDescrivo: "",
@@ -1035,6 +1036,21 @@ const SCHERMATE = {
   },
 
   eta() {
+    // #3 v1.5 punto 1: oltre i 60 anni la data non si salva e nessun profilo si crea; resta solo l'accesso con email.
+    if (stato.oltreEta) {
+      const ricomincia = () => { stato.oltreEta = false; stato.giorno = stato.mese = stato.anno = ""; stato.dataNascita = ""; };
+      return h("section", { classe: "schermata" },
+        h("div", { role: "alert" }, h("h1", {}, TESTI_OLTRE.titolo), h("p", { classe: "sottotitolo" }, archivio ? `${TESTI_OLTRE.testo} ${TESTI_OLTRE.testoElimina}` : TESTI_OLTRE.testo)),
+        errore(salvataggio.errore),
+        salvataggio.inCorso ? h("p", { classe: "nota", role: "status" }, "Salvataggio…") : null,
+        h("div", { classe: "azioni" },
+          h("button", { classe: "bottone", type: "button", onclick: async () => {
+            ricomincia();
+            if (accesso) { await accesso.esci(); location.replace("/app/"); return; }
+            stato.email = ""; vai(0);
+          } }, TESTI_OLTRE.esci),
+          archivio ? h("button", { classe: "bottone-secondario", type: "button", onclick: () => eliminaAccount() }, TESTI_OLTRE.elimina) : null));
+    }
     if (stato.minorenne) {
       return schermata("Presente è solo per maggiorenni.",
         "Ci dispiace: per entrare devi avere almeno 18 anni. Non abbiamo salvato nessun tuo dato.",
@@ -1071,9 +1087,10 @@ const SCHERMATE = {
         h("div", { classe: "data" }, menu("giorno", "Giorno", "giorno", giorni), menu("mese", "Mese", "mese", mesi), menu("anno", "Anno", "anno", anni)),
         avviso],
       [indietro(), avanti("Continua", () => Boolean(stato.dataNascita), () => {
-        const eta = etaDa(stato.dataNascita);
-        if (eta === null || eta > 106) return;
-        if (eta < 18) { stato.minorenne = true; if (archivio) eliminaAccount(); disegna(); return; }
+        const esito = esitoNascita(stato.dataNascita);
+        if (esito === "non_valida") return;
+        if (esito === "minorenne") { stato.minorenne = true; if (archivio) eliminaAccount(); disegna(); return; }
+        if (esito === "oltre") { stato.oltreEta = true; disegna(); return; } // nessun salvataggio della data
         salvaEVai(3, () => archivio.salvaProfilo({ data_nascita: stato.dataNascita }));
       })]);
   },
