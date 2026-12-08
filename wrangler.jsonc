@@ -106,9 +106,11 @@
     // "si" solo se nel modulo Meta i 18 anni sono una dichiarazione obbligatoria senza domanda propria;
     // con una domanda «Hai almeno 18 anni?» resta "no" e il Worker controlla la risposta.
     "META_MAGGIORENNE_NEL_MODULO": "no",
-    // Email di prova degli avvisi di sicurezza (#7, worker/avviso_prova.js): una sola, nel minuto indicato (ora UTC).
-    // Passato quel minuto non parte più nulla; vuoto = spento. L'esito resta in D1, tabella esiti_prova_avvisi (solo codici).
-    "AVVISO_PROVA": "2026-12-06T19:30Z"
+    // Email di prova degli avvisi di sicurezza (#7, worker/avviso_prova.js), ora UTC. Due formati:
+    // "AAAA-MM-GGThh:mmZ" = una sola, in quel minuto; "ogni giorno hh:mmZ" = una al giorno finché un esito è «spedito»,
+    // poi si ferma da sola. Vuoto = spento. 12:30Z = 13:30 di Roma con l'ora solare (dal 29/3/2027 sarebbero le 14:30).
+    // L'esito resta in D1, tabella esiti_prova_avvisi (solo codici).
+    "AVVISO_PROVA": "ogni giorno 12:30Z"
   },
   // Anteprime dei rami (Worker Previews di Workers Builds, comando "npx wrangler preview"): il blocco "previews"
   // è obbligatorio, senza di esso la build di anteprima fallisce. Le anteprime non usano le impostazioni di produzione:
