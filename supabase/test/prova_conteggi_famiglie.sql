@@ -31,11 +31,11 @@ insert into public.profili (id, nome, data_nascita, provincia, mi_presento_come)
 update public.profili set passo = 10 where id <> pg_temp.p(8) and id::text like '72727272-%';
 update public.profili set passo = 11 where id = pg_temp.p(1);
 insert into public.filtri (utente_id, cerco, consenso_cerco_il, consenso_versione_informativa, eta_min, eta_max, raggio) values
-  (pg_temp.p(1), '{uomini}', now(), '1.5', 18, 99, 'italia'), (pg_temp.p(2), '{uomini}', now(), '1.5', 18, 99, 'citta'),
-  (pg_temp.p(3), '{donne}', now(), '1.5', 18, 99, 'italia'), (pg_temp.p(4), '{uomini}', now(), '1.5', 18, 99, 'italia'),
-  (pg_temp.p(5), '{donne}', now(), '1.5', 18, 99, 'italia'), (pg_temp.p(6), '{non_binari}', now(), '1.5', 18, 99, 'italia'),
-  (pg_temp.p(7), '{donne,uomini}', now(), '1.5', 18, 99, 'italia'), (pg_temp.p(8), '{uomini}', now(), '1.5', 18, 99, 'italia'),
-  (pg_temp.p(9), '{uomini}', now(), '1.5', 18, 99, 'estero');
+  (pg_temp.p(1), '{uomini}', now(), '1.5', 18, 60, 'italia'), (pg_temp.p(2), '{uomini}', now(), '1.5', 18, 60, 'citta'),
+  (pg_temp.p(3), '{donne}', now(), '1.5', 18, 60, 'italia'), (pg_temp.p(4), '{uomini}', now(), '1.5', 18, 60, 'italia'),
+  (pg_temp.p(5), '{donne}', now(), '1.5', 18, 60, 'italia'), (pg_temp.p(6), '{non_binari}', now(), '1.5', 18, 60, 'italia'),
+  (pg_temp.p(7), '{donne,uomini}', now(), '1.5', 18, 60, 'italia'), (pg_temp.p(8), '{uomini}', now(), '1.5', 18, 60, 'italia'),
+  (pg_temp.p(9), '{uomini}', now(), '1.5', 18, 60, 'estero');
 
 select pg_temp.ok(pg_temp.conto('bologna', 'uomini') = 2, 'dedicata uomini a Bologna: Bologna + Ferrara (stessa area)');
 select pg_temp.ok(pg_temp.conto('bologna', 'mista') = 0, 'chi cerca il proprio genere non entra nel conto della mista');

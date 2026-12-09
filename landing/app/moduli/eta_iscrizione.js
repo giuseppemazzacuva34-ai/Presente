@@ -26,3 +26,27 @@ export function esitoNascita(data, oggi = new Date()) {
   if (eta > ETA_MAX) return "oltre";
   return "ok";
 }
+
+// #3 spec v1.5 punto 2: filtri «da / a» solo 18–60 (il database ha lo stesso vincolo: 20261209220000_filtri_eta_18_60.sql).
+export function filtriEtaValidi(min, max) {
+  return Number.isInteger(min) && Number.isInteger(max) && min >= ETA_MIN && max <= ETA_MAX && min <= max;
+}
+
+// Anni compiuti a `oggi` da "AAAA-MM-GG"; null se la data non si legge.
+export function etaCompiuta(data, oggi = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(data || ""));
+  if (!m) return null;
+  const [a, me, g] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  let eta = oggi.getFullYear() - a;
+  const mesi = oggi.getMonth() - (me - 1);
+  if (mesi < 0 || (mesi === 0 && oggi.getDate() < g)) eta--;
+  return eta;
+}
+
+// Proposta quando la persona non ha ancora scelto: da (età − 7) a (età + 7), sempre dentro 18–60. Si cambia liberamente.
+export function propostaFiltriEta(eta) {
+  if (!Number.isInteger(eta)) return null;
+  const etaMin = Math.min(ETA_MAX, Math.max(ETA_MIN, eta - 7));
+  const etaMax = Math.min(ETA_MAX, Math.max(ETA_MIN, eta + 7));
+  return { etaMin, etaMax };
+}
