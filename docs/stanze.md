@@ -161,7 +161,13 @@ non si forma (come prima). Con 1.000 profili inventati: stesso tempo di prima (~
   anni quando viene scritta (`controlla_profilo`, migrazione `20261208231500_eta_18_60.sql`). Chi è già iscritto e
   compie 61 anni resta. Sotto i 18 tutto come prima. Prove: `test/eta_iscrizione.test.mjs`,
   `supabase/test/prova_eta_18_60.sql`.
-- Restano della v1.5: filtri «da / a» 18–60 con migrazione dei valori vecchi, proposta iniziale età ± 7.
+- **Filtri «da / a» 18–60 e proposta ± 7 (9/12, punto 2 della spec).** Nel passo «Chi cerchi» l'età va da 18 a 60
+  (avviso «Età da 18 a 60…» in `role="alert"`); chi non ha ancora scelto trova già da (sua età − 7) a (sua età + 7),
+  sempre dentro 18–60 (19 anni → 18–26, 58 → 51–60), e la cambia liberamente. Chi rientra con filtri già salvati
+  ritrova i suoi. Il telefono non manda valori fuori fascia (`salvaFiltri`), il database li rifiuta (vincoli
+  `filtri_eta_min_check`/`filtri_eta_max_check`) e la migrazione `20261209220000_filtri_eta_18_60.sql` riporta i
+  valori vecchi dentro (es. 99 → 60). Calcolo in `eta_iscrizione.js` (`filtriEtaValidi`, `propostaFiltriEta`).
+  Prove: `test/filtri_eta.test.mjs`, `supabase/test/prova_filtri_eta_18_60.sql`. **Con questo la v1.5 è completa.**
 
 ## Punti aperti
 

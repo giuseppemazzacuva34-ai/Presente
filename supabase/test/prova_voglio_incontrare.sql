@@ -42,11 +42,11 @@ select pg_temp.ok(pg_temp.rifiutato($$insert into public.filtri (utente_id, cerc
   values ('71717171-0000-4000-8000-000000000001', '{uomini}')$$), 'senza consenso non si salva');
 
 insert into public.filtri (utente_id, cerco, consenso_cerco_il, consenso_versione_informativa, eta_min, eta_max, raggio) values
-  (pg_temp.p(1), '{uomini,non_binari}', now(), '1.5', 18, 99, 'italia'),
-  (pg_temp.p(2), '{uomini}', now(), '1.5', 18, 99, 'italia'),
-  (pg_temp.p(3), '{donne,uomini}', now(), '1.5', 18, 99, 'italia'),
-  (pg_temp.p(4), '{donne,uomini,non_binari}', now(), '1.5', 18, 99, 'italia'),
-  (pg_temp.p(5), '{donne}', now(), '1.5', 18, 99, 'italia');
+  (pg_temp.p(1), '{uomini,non_binari}', now(), '1.5', 18, 60, 'italia'),
+  (pg_temp.p(2), '{uomini}', now(), '1.5', 18, 60, 'italia'),
+  (pg_temp.p(3), '{donne,uomini}', now(), '1.5', 18, 60, 'italia'),
+  (pg_temp.p(4), '{donne,uomini,non_binari}', now(), '1.5', 18, 60, 'italia'),
+  (pg_temp.p(5), '{donne}', now(), '1.5', 18, 60, 'italia');
 
 select pg_temp.ok(public.rientra_nei_filtri(pg_temp.p(1), pg_temp.p(2)) and public.rientra_nei_filtri(pg_temp.p(2), pg_temp.p(1)),
   'uomo → [uomini, non_binari] e persona non binaria → [uomini]: compatibili');

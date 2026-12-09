@@ -52,7 +52,7 @@ import { TESTI_RIEPILOGO } from "./riepilogo_valutazioni.js"; // #6 v1.3 punto 2
 import { avvisoControllo, vistaAvvisoControllo, vistaEsitoFoto } from "./controllo_foto.js"; // #6 v1.5 «Foto non sue» (linea B)
 import { vistaRigaQuestionario, vistaQuestionario, TESTI_QUESTIONARIO_BETA } from "./questionario_beta.js"; // #8 v1.2 (linea A)
 import { vistaSfondoChiamata } from "./sfondo_chiamata.js"; // schermate 25, 29, 30 (#349, linea A)
-import { esitoNascita, TESTI_OLTRE } from "./eta_iscrizione.js"; // #3 v1.5 punto 1: solo 18–60 anni (linea A)
+import { esitoNascita, TESTI_OLTRE, filtriEtaValidi, propostaFiltriEta, etaCompiuta } from "./eta_iscrizione.js"; // #3 v1.5 punto 1: solo 18–60 anni (linea A)
 // Chiavi nella stanza (#5, linea «sviluppatore-c»): solo con il telefono acceso (accesso vero).
 let chiaviStanza = null;
 // «I tuoi appunti» sulla scheda (#5 passo 3, linea «sviluppatore-c»): solo con il telefono acceso.
@@ -113,7 +113,7 @@ const stato = {
   // Provincia (spec v1.3): sigla scelta, testo nel campo, sigla arrivata dalla lista d'attesa (solo la sigla, dal server).
   nome: "", provincia: "", provinciaTesto: "", provinciaLista: "", provinciaSalvata: "", miPresento: "", miDescrivo: "",
   orientamento: [], orientamentoTesto: "", // #471, D155 = A: solo in memoria, mai salvato
-  cerco: [], cercoToccato: false, consensoCerco: false, etaMin: 25, etaMax: 40, raggio: "citta", cosaCerco: "", figli: "", fumo: "",
+  cerco: [], cercoToccato: false, consensoCerco: false, etaMin: 25, etaMax: 40, etaScelta: false, raggio: "citta", cosaCerco: "", figli: "", fumo: "",
   voce: null,                 // { url, secondi }
   domandeVoce: [],            // indici scelti in DOMANDE_VOCE
   rispostaInCorso: null,      // tre risposte a voce: null = scelta delle 3 domande, 0–2 = schermata della domanda
@@ -1162,9 +1162,14 @@ const SCHERMATE = {
     // #471: l'orientamento della 05 precompila «Voglio incontrare» solo se è vuoto e non è stato ancora toccato;
     // si può sempre cambiare. Più scelte, almeno una (parte B).
     if (!stato.cerco.length && !stato.cercoToccato) stato.cerco = cercoDaOrientamento(stato.miPresento, stato.orientamento);
-    const etaOk = () => stato.etaMin >= 18 && stato.etaMax <= 99 && stato.etaMin <= stato.etaMax;
+    // #3 v1.5 punto 2: proposta iniziale da (età − 7) a (età + 7) dentro 18–60, solo se non ancora scelta; poi si cambia liberamente.
+    if (!stato.etaScelta) {
+      const proposta = propostaFiltriEta(etaCompiuta(stato.dataNascita));
+      if (proposta) { Object.assign(stato, proposta); stato.etaScelta = true; }
+    }
+    const etaOk = () => filtriEtaValidi(stato.etaMin, stato.etaMax);
     const tutto = () => Boolean(stato.cerco.length && stato.consensoCerco && etaOk() && stato.raggio && stato.cosaCerco && stato.figli && stato.fumo);
-    const avvisoEta = h("p", { classe: "errore", role: "alert", hidden: etaOk() }, "Età da 18 a 99, e la massima non può essere minore della minima.");
+    const avvisoEta = h("p", { classe: "errore", role: "alert", hidden: etaOk() }, "Età da 18 a 60, e la massima non può essere minore della minima.");
     const numero = (id, valore, set) => h("input", { id, type: "text", inputmode: "numeric", pattern: "[0-9]*", maxlength: "2", value: String(valore),
       oninput: (e) => { set(Number(e.target.value.replace(/\D/g, "")) || 0); avvisoEta.hidden = etaOk(); ricontrolla(); } });
     return schermata("Chi cerchi", "Servono a comporre la tua stanza. Nessuno li vede.",

@@ -12,6 +12,7 @@
 import { VERSIONE } from "./domande.js";
 import { ESTERO, nomeMenu } from "./province.js";
 import { cercoComeElenco } from "./voglio_incontrare.js";
+import { filtriEtaValidi } from "./eta_iscrizione.js";
 
 // Versione dell'informativa privacy dell'app accettata con il consenso a «cerco». Va aggiornata insieme al testo
 // dell'informativa (T08): il database la salva accanto al consenso.
@@ -93,6 +94,8 @@ export function creaSalvataggio({ supabaseUrl, supabaseAnonKey, token, utenteId,
     // Passo 6. La data del consenso la mette il server; qui si manda solo la versione dell'informativa.
     salvaFiltri(campi) {
       const c = pulisci(campi, ["cerco", "eta_min", "eta_max", "raggio", "cosa_cerco", "figli", "fumo"]);
+      // #3 v1.5 punto 2: età «da / a» solo 18–60 (lo controlla anche il database).
+      if ((c.eta_min != null || c.eta_max != null) && !filtriEtaValidi(c.eta_min, c.eta_max)) return Promise.resolve({ ok: false, errore: "eta_filtri" });
       if (c.cerco) c.consenso_versione_informativa = VERSIONE_INFORMATIVA_APP;
       return upsert("filtri", "utente_id", c);
     },
@@ -204,6 +207,7 @@ export function statoDaSalvato(s, salvato) {
     s.cerco = cercoComeElenco(fi.cerco); s.consensoCerco = s.cerco.length > 0;
     if (fi.eta_min) s.etaMin = fi.eta_min;
     if (fi.eta_max) s.etaMax = fi.eta_max;
+    if (fi.eta_min && fi.eta_max) s.etaScelta = true; // #3 v1.5: già scelti, niente proposta ± 7
     s.raggio = fi.raggio || s.raggio; s.cosaCerco = fi.cosa_cerco || ""; s.figli = fi.figli || ""; s.fumo = fi.fumo || "";
   }
   const q = salvato.questionario;
