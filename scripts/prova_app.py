@@ -40,13 +40,21 @@ async def main():
         assert await pg.get_by_role("radio", name="Solo la mia zona · Milano e dintorni").is_visible(), "raggio senza la zona"
         await foto("chi-cerchi"); await clic("Continua")
         await clic("● Registra"); await pg.wait_for_timeout(2500); await foto("voce-registra"); await pg.wait_for_timeout(4000); await ferma()
-        await pg.wait_for_selector(".registratore audio"); await foto("voce-fatta"); await clic("Continua")
-        for d in ["Una cosa che ti fa ridere sempre", "Il posto dove ti senti a casa", "Racconta la tua domenica perfetta, dalla colazione alla sera."]:
+        # Design v4 (08): a voce fatta l'audio è nascosto e suona da «▶ Riascolta», con «Rifai» sulla stessa riga.
+        await pg.wait_for_selector(".registratore audio", state="attached")
+        assert await pg.get_by_role("button", name="Riascolta").is_visible(), "manca «Riascolta»"
+        assert await pg.get_by_role("button", name="Rifai").is_visible(), "manca «Rifai»"
+        await foto("voce-fatta"); await clic("Continua")
+        # Design v4 (09): pillole brevi; poi una schermata per risposta, «Domanda N di 3» con Avanti / Continua.
+        for d in ["Una cosa che ti fa ridere sempre", "Il posto dove ti senti a casa", "La tua domenica perfetta"]:
             await clic(d)
+        await foto("domande-voce"); await clic("Registra le risposte")
         for i in range(3):
+            assert await pg.get_by_text(f"Domanda {i + 1} di 3").is_visible(), f"manca «Domanda {i + 1} di 3»"
             await pg.locator("button", has_text="Registra").first.click(); await pg.wait_for_timeout(6200)
-            await ferma(); await pg.wait_for_timeout(400)
-        await foto("risposte-voce"); await clic("Continua")
+            await ferma(); await pg.get_by_role("button", name="Riascolta").wait_for()
+            if i == 2: await foto("risposta-voce")
+            await clic("Avanti" if i < 2 else "Continua")
         # questionario: prima opzione (o le prime necessarie), importanza "Molto"
         for q in range(1, 16):
             bottoni = pg.locator(f'.scelte [data-nome="q{q}"]')
