@@ -19,7 +19,8 @@ const offertaValida = (o) => !!o && typeof o === "object" && o.type === "offer" 
 // d: { stanzaDi(chi, adesso) → { id, apre, chiude } | null,
 //      datiPerChiamare({ stanza, chi, verso }) → { ok, membri, chiamate, blocchi, fascia, pausa, soloConPermesso, permessi, sospesi },
 //      centralino(idStanza) → { linea, occupa, libera }, chiamata(idChiamata) → { apri, vista },
-//      nuovaSessione(), pubblicaVoce(sessione, offerta), chiudiSessione(sessione, mids), nuovoId() }
+//      nuovaSessione(), pubblicaVoce(sessione, offerta), chiudiSessione(sessione, mids), nuovoId(),
+//      blocca(chi, bloccato) → true | false (solo per «Chiudi e segnala») }
 export async function apriChiamata({ chi, verso, offerta, adesso }, d) {
   if (!UUID.test(chi || "") || !UUID.test(verso || "") || chi === verso) return no("dati");
   if (!offertaValida(offerta)) return no("solo_voce");
@@ -150,7 +151,11 @@ export async function chiudiChiamata({ per, segnala, adesso }, d) {
   const r = await d.chiamata(l.linea.chiamata).chiudi({ da: per, esito: segnala === true ? "chiudi_e_segnala" : "chiusa" });
   const errore = esitoDo(r);
   if (errore) return errore;
-  return r.segnala ? { ok: true, vista: r.vista, segnala: true } : { ok: true, vista: r.vista };
+  if (!r.segnala) return { ok: true, vista: r.vista };
+  // Spec v1 e D32 A: con «Chiudi e segnala» il blocco parte subito, prima della risposta al telefono, anche se poi
+  // il modulo della #7 non si invia. Se non riesce, la chiamata resta chiusa: il blocco lo rifà l'invio del modulo.
+  try { if (d.blocca) await d.blocca(per, l.linea.altra); } catch { /* nei log niente: lo scrive già bloccaDalServer */ }
+  return { ok: true, vista: r.vista, segnala: true };
 }
 
 // --- Passo 3b-2b-2c-2a: ricevere la voce dell'altra persona -------------------------------------------------------
