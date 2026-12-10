@@ -1182,8 +1182,10 @@ const SCHERMATE = {
             "Questo dato può rivelare il mio orientamento. Acconsento che venga usato solo per comporre le stanze."),
           h("p", { classe: "nota" }, "Senza questo consenso non possiamo trovarti una stanza. Puoi ritirarlo e cancellare tutto quando vuoi.")),
         h("p", { classe: "etichetta" }, "Età"),
-        h("div", { classe: "riga" }, h("label", { for: "eta-min" }, "da"), numero("eta-min", stato.etaMin, (v) => { stato.etaMin = v; }),
-          h("label", { for: "eta-max" }, "a"), numero("eta-max", stato.etaMax, (v) => { stato.etaMax = v; })),
+        // #349 (D149): come la 06 del design v4, «da 28» e «a 40» in due caselle larghe uguali.
+        h("div", { classe: "eta-campi" },
+          h("label", { classe: "eta-campo", for: "eta-min" }, "da ", numero("eta-min", stato.etaMin, (v) => { stato.etaMin = v; })),
+          h("label", { classe: "eta-campo", for: "eta-max" }, "a ", numero("eta-max", stato.etaMax, (v) => { stato.etaMax = v; }))),
         avvisoEta,
         h("p", { classe: "etichetta" }, "Dove"),
         // Spec #3 v1.2 (D121 A): «Solo la mia zona» = persone della stessa area vasta; il valore salvato resta «citta».
