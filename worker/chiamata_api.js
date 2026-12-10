@@ -30,6 +30,7 @@ import { TESTI_PULSANTE } from "../api/chiamate.js";
 import { riproponiDb, ultimaChiamataDb, salvaRichiamerestiDb, datiPerPulsanti } from "../api/dati_chiamata.js";
 import { datiSuggerimentiDb } from "../api/dati_suggerimenti.js";
 import { nuovaSessione, pubblicaVoce, chiudiVoce, riceviVoce, confermaRisposta } from "../api/realtime.js";
+import { bloccaDalServer } from "../api/blocco_server.js";
 
 export const PERCORSO_CHIAMATA = "/app/api/chiamata";
 // Tutte POST con corpo JSON; «/app/api/chiamata» da solo è la GET dello stato, «/pulsanti» l'altra GET.
@@ -78,6 +79,7 @@ export function dipendenze(env, f = fetch) {
     carteViste: (coppia) => carteVisteDb(env, coppia, f),
     segnaVista: (x) => segnaCartaVista(env, x, f),
     casuale: () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32,
+    blocca: (chi, bloccato) => bloccaDalServer(env, { chi, bloccato }, f),
   };
 }
 
