@@ -23,18 +23,20 @@ export const TENTATIVI = 5;
 
 const no = (motivo) => ({ ok: false, motivo });
 const VUOTA = Object.freeze({ chiusure: [], riga: null, tentativi: 0 });
-const vuota = (a) => !a || (!a.chiusure.length && !a.riga && !a.linee);
+const vuota = (a) => !a || (!a.chiusure.length && !a.riga && !a.linee && !a.perso);
 const testo = (x) => typeof x === "string" && x.length > 0 && x.length <= 128;
 const stessaRiga = (x, y) => !!x && !!y && x.chi === y.chi && x.inizio === y.inizio;
 
 export class GestoreChiamata {
   // liberaLinee(stanza, chiamata) → { ok }: libera le due linee nel Centralino della stanza (passo 3b-2b-2c).
-  constructor({ storage, adesso = () => new Date(), chiudiSessione, registra, liberaLinee = null }) {
+  // segnaPerso(perso) → true/false: segno «squillo perso» sul server (spec v1.5); senza, nessun segno.
+  constructor({ storage, adesso = () => new Date(), chiudiSessione, registra, liberaLinee = null, segnaPerso = null }) {
     this.storage = storage;
     this.adesso = adesso;
     this.chiudiSessione = chiudiSessione;
     this.registra = registra;
     this.liberaLinee = liberaLinee;
+    this.segnaPerso = segnaPerso;
   }
 
   // stanza e chiamata (id) servono solo per liberare le linee del Centralino quando la chiamata finisce.
@@ -130,7 +132,7 @@ export class GestoreChiamata {
     await this.storage.put({
       stato,
       attesa: { chiusure: [...attesa.chiusure, ...nuove], riga: r.riga || attesa.riga, tentativi: attesa.tentativi,
-        ...(linee ? { linee } : {}) },
+        ...(linee ? { linee } : {}), ...(r.perso && this.segnaPerso ? { perso: r.perso } : attesa.perso ? { perso: attesa.perso } : {}) },
     });
   }
 
@@ -145,6 +147,14 @@ export class GestoreChiamata {
       if (r && r.ok) fatte.push(c.sessione);
     }
     const rigaScritta = attesa.riga ? await this.registra(attesa.riga) : false;
+    let persoScritto = !attesa.perso;
+    if (attesa.perso && this.segnaPerso) {
+      try {
+        persoScritto = (await this.segnaPerso(attesa.perso)) === true;
+      } catch (e) {
+        console.error("chiamata: squillo perso", e && e.name);
+      }
+    }
     let lineeLibere = !this.liberaLinee; // senza Centralino collegato non c'è nulla da liberare
     if (attesa.linee && this.liberaLinee) {
       try {
@@ -160,11 +170,13 @@ export class GestoreChiamata {
       riga: rigaScritta && stessaRiga(ora.riga, attesa.riga) ? null : ora.riga,
       tentativi: ora.tentativi + 1,
       ...(ora.linee && !lineeLibere ? { linee: ora.linee } : {}),
+      ...(ora.perso && !persoScritto ? { perso: ora.perso } : {}),
     };
     if (vuota(resta)) return this.storage.put("attesa", VUOTA);
     if (resta.tentativi >= TENTATIVI) {
       // Le linee rimaste si liberano comunque da sole dopo DURATA_MASSIMA_LINEA (api/centralino.js).
-      console.error("chiamata: lasciate perdere", resta.chiusure.length, "chiusure,", resta.riga ? 1 : 0, "righe,", resta.linee ? 1 : 0, "linee");
+      console.error("chiamata: lasciate perdere", resta.chiusure.length, "chiusure,", resta.riga ? 1 : 0, "righe,", resta.linee ? 1 : 0, "linee,",
+        resta.perso ? 1 : 0, "squilli persi");
       return this.storage.put("attesa", VUOTA);
     }
     return this.storage.put("attesa", resta);

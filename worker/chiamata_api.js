@@ -12,6 +12,8 @@
 //   POST /app/api/chiamata/carta    {}          → { ok: true, vista }                (pescata: vista.carta { id, testo, daMe })
 //   POST /app/api/chiamata/dopo     { appena }  → { ok: true, dopo }                 (schermata dopo la chiamata, 3c-4b)
 //   POST /app/api/chiamata/richiameresti { chi, inizio, risposta } → { ok: true, salvata }  («La richiameresti?»)
+//   GET  /app/api/chiamata/perse    → { ok: true, perse: [{ chi, quando }] }       («Chiamata persa», spec v1.5: dal più recente)
+//   POST /app/api/chiamata/perse/viste { chi? } → { ok: true }                   («Ho capito»: quella persona, o tutte senza chi)
 //   GET  /app/api/chiamata/pulsanti → { ok: true, pulsanti: [{ id, testo }], chiamate: [{ id, n }], ordine?: [id] }  (testi del pulsante «Chiama», 3c-5b-2a; «chiamate N di 3» e ordine dei suggerimenti di oggi, #380)
 //
 // Chi chiama lo dice SOLO il token di Supabase: un «chi» scritto nel corpo non conta. Le regole (stanza, blocchi,
@@ -31,11 +33,13 @@ import { riproponiDb, ultimaChiamataDb, salvaRichiamerestiDb, datiPerPulsanti } 
 import { datiSuggerimentiDb } from "../api/dati_suggerimenti.js";
 import { nuovaSessione, pubblicaVoce, chiudiVoce, riceviVoce, confermaRisposta } from "../api/realtime.js";
 import { bloccaDalServer } from "../api/blocco_server.js";
+import { chiamatePerse, chiamataPersaVista } from "../api/squilli_persi.js";
 
 export const PERCORSO_CHIAMATA = "/app/api/chiamata";
 // Tutte POST con corpo JSON; «/app/api/chiamata» da solo è la GET dello stato, «/pulsanti» l'altra GET.
-const PASSI = new Set(["apri", "rispondi", "rifiuta", "chiudi", "ascolta", "conferma", "caduta", "rientro", "carta", "dopo", "richiameresti", "pulsanti"]);
-const LETTURE = new Set(["pulsanti"]);
+const PASSI = new Set(["apri", "rispondi", "rifiuta", "chiudi", "ascolta", "conferma", "caduta", "rientro", "carta", "dopo", "richiameresti", "pulsanti",
+  "perse", "perse/viste"]);
+const LETTURE = new Set(["pulsanti", "perse"]);
 // Testi del pulsante che possono arrivare al telefono: i 5 fissi della spec v1.3 § 2 e quello dell'orario.
 const TESTI_FISSI = new Set(Object.values(TESTI_PULSANTE).filter(Boolean));
 const CORPO_MASSIMO = 32 * 1024; // un'offerta solo voce sta sotto i 20 mila caratteri (api/realtime.js)
@@ -104,6 +108,8 @@ function operazioniVere(env, f) {
       stanzaDi: d.stanzaDi, centralino: d.centralino, datiPerPulsanti: (q) => datiPerPulsanti(env, q, f),
       datiSuggerimenti: (q) => datiSuggerimentiDb(env, q, f),
     }),
+    chiamatePerse: ({ per }) => chiamatePerse(env, per, f),
+    persaVista: ({ per, chi }) => chiamataPersaVista(env, per, chi, f),
     rispondiRichiameresti: (dati) => rispondiRichiameresti(dati, {
       riproponi: () => undefined, ultima: () => undefined, salva: (x) => salvaRichiamerestiDb(env, x, f),
     }),
@@ -145,8 +151,20 @@ export async function chiamataApi(request, env, f = fetch, operazioni = null) {
       if (Array.isArray(r.ordine)) corpoPulsanti.ordine = [...new Set(r.ordine.filter((id) => typeof id === "string" && UUID.test(id)))];
       return risposta(200, corpoPulsanti);
     }
+    if (passo === "perse") {
+      const perse = await op.chiamatePerse({ per: chi.id });
+      if (!Array.isArray(perse)) return risposta(503, { ok: false, motivo: "riprova" });
+      return risposta(200, { ok: true, perse: perse.filter((x) => x && UUID.test(String(x.chi || "")) && typeof x.quando === "string")
+        .map(({ chi: c, quando }) => ({ chi: c, quando })) });
+    }
     const corpo = await leggiCorpo(request);
     if (corpo.errore) return corpo.errore;
+    if (passo === "perse/viste") {
+      const quale = corpo.dati.chi === undefined || corpo.dati.chi === null ? null : String(corpo.dati.chi);
+      if (quale !== null && !UUID.test(quale)) return risposta(400, { ok: false, motivo: "dati" });
+      return (await op.persaVista({ per: chi.id, chi: quale })) === true
+        ? risposta(200, { ok: true }) : risposta(503, { ok: false, motivo: "riprova" });
+    }
     if (passo === "dopo" || passo === "richiameresti") {
       const r = passo === "dopo"
         ? await op.dopoChiamata({ per: chi.id, appena: corpo.dati.appena === true, adesso })

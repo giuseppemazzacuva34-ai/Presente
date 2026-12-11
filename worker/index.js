@@ -1,6 +1,7 @@
 // Worker di Presente: serve la landing (cartella /landing) e gestisce le due rotte dinamiche.
 // Le pagine statiche sono servite direttamente da Cloudflare (gratis e senza limite); il Worker parte solo per
 // /iscrizione, /conteggio, /meta/webhook, i link per canale /da/<canale>, la web app /app/ e la home "/" (vedi "run_worker_first" in wrangler.jsonc).
+import { pulisciSquilliPersi } from "../api/squilli_persi.js";
 import { iscrizione, completa } from "./iscrizione.js";
 import { conteggio } from "./conteggio.js";
 import { pagina } from "./pagina.js";
@@ -41,6 +42,10 @@ export default {
     const lavoro = Promise.all([assegnaCodiciMancanti(env), pulisciGettoniScaduti(env), apriPorteDellaSera(env), chiudiIncontriFiniti(env), pulisciBozzeSupporto(env), pulisciTestiUscita(env)]);
     if (ctx && ctx.waitUntil) ctx.waitUntil(lavoro);
     else await lavoro;
+    // Segni «squillo perso» (#4 v1.5): via entro un'ora dalla chiusura della stanza (domenica 21:00); spento senza ACCESSO_APP.
+    const squilliPersi = pulisciSquilliPersi(env);
+    if (ctx && ctx.waitUntil) ctx.waitUntil(squilliPersi);
+    else await squilliPersi;
     const vocaliFilo = pulisciVocaliFilo(env); // #360, linea C: vocali del Filo 7 giorni dopo la chiusura
     if (ctx && ctx.waitUntil) ctx.waitUntil(vocaliFilo);
     else await vocaliFilo;
