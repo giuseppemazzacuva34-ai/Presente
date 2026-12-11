@@ -30,6 +30,7 @@ import { TESTI_ESITO } from "./esiti_segnalazioni.js";
 import { TESTI_SANZIONE } from "./sanzioni.js";
 import { vistaPorta, segnalaDaPorta } from "./svelamento.js";
 import { vistaAvvisiPorte } from "./avvisi_porte.js";
+import { vistaChiamatePerse } from "./chiamate_perse.js";
 import { TESTI_AIUTO, DOMANDE_FREQUENTI, moduloScrivici, corpoScrivici, confermaScrivici, contatore as contatoreAiuto, filtraDomande, testoErroreAiuto, statoMessaggio } from "./aiuto.js";
 import { vistaIncontro } from "./incontro.js";
 import { vistaValutazione } from "./valutazione.js";
@@ -83,6 +84,9 @@ let portaSvelamento = null;
 // raggiungibile fino alla scadenza delle 48 ore. Solo con il telefono acceso e la schermata della porta.
 let avvisiPorte = null;
 let avvisiAvviati = false;
+// «Chiamata persa» (#4 v1.5, chiamate_perse.js): riga in cima alla stanza alla riapertura dell'app; niente push (D159 A).
+let chiamatePerse = null;
+let perseAvviate = false;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Piccolo aiuto per creare elementi senza HTML in stringa (niente innerHTML: niente codice iniettabile).
@@ -221,6 +225,7 @@ export function avvia(elemento, opzioni = {}) {
   portaSvelamento = (telefono && opzioni.porta) || null;
   svelamento = portaSvelamento ? (id) => portaSvelamento.apri(id) : null;
   avvisiPorte = (portaSvelamento && opzioni.avvisiPorte) || null;
+  chiamatePerse = (telefono && opzioni.chiamatePerse) || null;
   storicoChiamate = (telefono && opzioni.storico) || null;
   appuntiStanza = (telefono && opzioni.appunti) || null;
   regaliStanza = (telefono && opzioni.regali) || null;
@@ -479,6 +484,8 @@ export function telefonoCambiato() {
   const prima = ultimaFirma;
   ultimaFirma = firma;
   const senzaChiamata = (f) => !f || JSON.parse(f).schermo.tipo === "nessuna";
+  // Dopo una chiamata la riga «Chiamata persa» con quella persona sparisce (lo decide il server): si rilegge.
+  if (chiamatePerse && !senzaChiamata(prima) && m.schermo.tipo === "nessuna") chiamatePerse.subito();
   if (PASSI[stato.passo].id !== "fatto" && senzaChiamata(prima) && m.schermo.tipo === "nessuna") return;
   disegna();
 }
@@ -571,6 +578,7 @@ function bloccoTuaStanza() {
   telefono.caricaPersone();
   avviaSentinella();
   if (avvisiPorte && !avvisiAvviati) { avvisiAvviati = true; avvisiPorte.avvia(); }
+  if (chiamatePerse && !perseAvviate) { perseAvviate = true; chiamatePerse.avvia(); }
   const m = telefono.modello();
   const st = m.stanza;
   // #360 passo 9b: lunedì, la prima volta che si apre la stanza, la schermata 18 del Filo al posto della stanza.
@@ -624,7 +632,7 @@ function bloccoTuaStanza() {
           "aria-disabled": conTesto ? "true" : null, disabled: m.attesa || (!p.chiama && !conTesto),
           onclick: () => telefono.chiama(p.id) }, p.etichetta || "Chiama");
       }
-      return h("li", { classe: "compagno" },
+      return h("li", { classe: "compagno", id: `compagno-${p.id}` },
         h("div", {},
           h("strong", {}, sp && !viva.persa ? h("span", { classe: `punto-stato ${sp.stato}`, "aria-hidden": "true" }) : null, p.titolo),
           h("span", { classe: "nota" }, [p.sottotitolo, statoScritto, testoChiamate(p.chiamate)].filter(Boolean).join(" · "))),
@@ -667,6 +675,9 @@ function bloccoTuaStanza() {
     vistaTestataStanza(h, testataStanza(st.info, new Date()), { chiusa: st.chiusa }),
     seraInCima() ? null : bloccoSera(),
     avvisiPorte ? vistaAvvisiPorte(h, avvisiPorte, { apri: svelamento, soloUrgenti: seraConPorte() }) : null,
+    st.stato === "pronta" && !st.chiusa && chiamatePerse
+      ? vistaChiamatePerse(h, chiamatePerse, { nomi: new Map(st.persone.filter((p) => !scheda.bloccate.has(p.id)).map((p) => [p.id, nomeScheda(p)])),
+        richiama: richiamaPersona }) : null,
     chiaviStanza && st.stato === "pronta" && !st.chiusa ? (chiaviSulGruppo ? vistaContoChiavi() : vistaChiavi(h, chiaviStanza)) : null,
     st.stato === "pronta" && !st.chiusa && filoRiascolto ? vistaFiloRiascolto(h, filoRiascolto) : null,
     contenuto,
@@ -1602,6 +1613,25 @@ export function portaCambiata() {
     const titolo = radice.querySelector(aperta ? "#porta-titolo" : "#tua-stanza-titolo");
     if (titolo) { titolo.setAttribute("tabindex", "-1"); titolo.focus({ preventScroll: false }); }
   }
+}
+
+// «Richiama» (#4 v1.5): porta alla scheda della persona e al suo «Chiama» normale (limiti e testi della v1.3).
+function richiamaPersona(id) {
+  const riga = radice && radice.querySelector(`#compagno-${id}`);
+  if (!riga) return;
+  riga.scrollIntoView({ block: "center", behavior: "smooth" });
+  const tasto = riga.querySelector("button");
+  if (tasto) tasto.focus({ preventScroll: true });
+}
+
+// «Chiamata persa» (#4 v1.5): si ridisegna come per gli avvisi delle porte (solo nella home, mai mentre si scrive).
+export function perseCambiate() {
+  if (!radice || !chiamatePerse || !PASSI[stato.passo] || PASSI[stato.passo].id !== "fatto") return;
+  if (portaSvelamento && portaSvelamento.modello().aperta) return;
+  if (telefono && telefono.modello().schermo.tipo !== "nessuna") return;
+  const attivo = radice.ownerDocument && radice.ownerDocument.activeElement;
+  if (attivo && radice.contains(attivo) && /^(INPUT|TEXTAREA|SELECT)$/.test(attivo.tagName)) return;
+  disegna();
 }
 
 // Avvisi delle porte (#65): cambiano al massimo una volta al minuto. Si ridisegna solo nella home e mai sopra la
