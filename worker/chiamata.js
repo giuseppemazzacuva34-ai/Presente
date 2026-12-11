@@ -7,6 +7,7 @@ import { DurableObject } from "cloudflare:workers";
 import { GestoreChiamata } from "../api/chiamata_do.js";
 import { chiudiVoce } from "../api/realtime.js";
 import { registraChiamata } from "../api/registro_chiamate.js";
+import { segnaSquilloPerso } from "../api/squilli_persi.js";
 
 export class Chiamata extends DurableObject {
   constructor(ctx, env) {
@@ -15,6 +16,8 @@ export class Chiamata extends DurableObject {
       storage: ctx.storage,
       chiudiSessione: (sessione, mids) => chiudiVoce(this.env, sessione, mids),
       registra: (riga) => registraChiamata(this.env, riga),
+      // Squillo scaduto senza risposta: segno «squillo perso» per l'avviso al rientro (spec v1.5, niente push).
+      segnaPerso: (perso) => segnaSquilloPerso(this.env, perso),
       // A chiamata finita libera subito le due linee nel Centralino della stanza (passo 3b-2b-2c-1).
       liberaLinee: (stanza, chiamata) => this.env.CENTRALINO.get(this.env.CENTRALINO.idFromName(stanza)).libera({ chiamata }),
     });

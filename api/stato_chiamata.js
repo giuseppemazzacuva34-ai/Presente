@@ -4,6 +4,7 @@
 // Fasi: squilla (30 s) → in_corso (15:00 o chiusura della stanza) → finita.
 // Il registro (tabella `chiamate`, PR #146) riceve UNA riga solo per le chiamate risposte, con solo
 // chi / con / inizio / durata / esito (spec v1.1). Uno squillo senza risposta, rifiutato o annullato non si registra.
+// Solo lo squillo scaduto senza risposta lascia il segno «squillo perso» (spec v1.5, api/squilli_persi.js).
 // Le sessioni Cloudflare Realtime restano qui dentro: il telefono non le vede mai (vistaPer).
 // Nessun audio, nessun testo della conversazione: qui entrano solo tempi, id e numeri di carta.
 
@@ -115,7 +116,10 @@ export function prossimoAllarme(c) {
 // Controllo all'allarme: squillo scaduto, 15 minuti finiti, rientro mancato. Se nulla è scaduto lo stato non cambia.
 export function scadenze(c, adesso) {
   const t = ms(adesso);
-  if (c.fase === "squilla" && t >= c.scadeSquillo) return { ...finisci(c, t, "chiusa"), riga: null };
+  // Squillo scaduto senza risposta (spec v1.5): nessuna riga del registro, solo il segno «squillo perso» (chi, con, quando).
+  if (c.fase === "squilla" && t >= c.scadeSquillo) {
+    return { ...finisci(c, t, "chiusa"), riga: null, perso: { chi: c.chi, con: c.con, quando: new Date(t).toISOString() } };
+  }
   if (c.fase === "in_corso") {
     if (c.cadutoDal !== null && t >= c.cadutoDal + CHIAMATA.riconnessione * 1000 && c.cadutoDal < c.fine) {
       return finisci(c, t, "caduta");
