@@ -827,3 +827,7 @@ body:has(.chiamata.in-corso) { background: transparent; }
 .scala-valori .casella { align-items: center; gap: 0.35rem; min-height: 44px; }
 .questionario-beta .domanda-testo { margin: 0 0 1.2rem; }
 .questionario-beta .domanda-testo label { display: block; margin-bottom: 0.4rem; color: var(--avorio); }
+
+/* Tastiera (#4, criterio AA): con il fuoco tendine, caselle e interruttori mostrano un contorno. In fondo al file perché
+   regole più forti (.app .corpo select ...) rimettevano il bordo spento e il fuoco non si vedeva. */
+.app select:focus-visible, .app input[type="checkbox"]:focus-visible, .app input[type="radio"]:focus-visible { outline: 2px solid var(--avorio); outline-offset: 2px; }
