@@ -15,6 +15,8 @@ const avviso = { titolo: T.titolo, testo: T.testo, scaduto: null };
 test("testi: c'è l'etichetta del collegamento a «Contesta»", () => {
   assert.equal(typeof T.contesta, "string");
   assert.ok(T.contesta.includes("Contesta"));
+  // Spec v1.6 del CPO (11/12): testo definitivo, uguale con ogni opzione di D160.
+  assert.equal(T.contesta, 'Contesta un "No"');
 });
 
 test("vista: con un «No» contestabile il foglio ha il pulsante che porta a «Contesta»", () => {
