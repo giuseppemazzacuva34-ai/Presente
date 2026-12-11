@@ -15,8 +15,8 @@ export const TESTI_CONTROLLO_FOTO = Object.freeze({
   ciSaro: "Per ora non puoi entrare in una nuova stanza: prima serve la foto.",
   scaduto: "Il tempo consigliato è passato: puoi mandare la foto quando vuoi.",
   chiudi: "Chiudi",
-  // Collegamento al «Contesta» della v1.3 dal foglio «Perché?» (punto 3). Etichetta provvisoria: la spec non la dà.
-  contesta: "Vai a «Contesta»",
+  // Collegamento al «Contesta» della v1.3 dal foglio «Perché?» (punto 3). Testo definitivo della spec v1.6 (11/12).
+  contesta: 'Contesta un "No"',
 });
 
 // Esito del controllo (punto 5 della v1.5): per ora solo «Verificata». «Non corrisponde» arriva con la foto (D160).
