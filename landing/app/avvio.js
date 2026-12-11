@@ -1,7 +1,7 @@
 // Avvio della web app (Fase 2): registra il service worker (app installabile) e apre l'iscrizione.
 // Nessuna libreria esterna. Se /app/config.json dice «accesso: true» l'accesso con email è vero (accesso.js);
 // altrimenti l'app resta in anteprima e nessun dato lascia il telefono.
-import { avvia, telefonoCambiato, chiaviCambiate, appuntiCambiati, portaCambiata, avvisiCambiati, nomeMio, incontroCambiato, regaliCambiati } from "/app/moduli/flusso.js";
+import { avvia, telefonoCambiato, chiaviCambiate, appuntiCambiati, portaCambiata, avvisiCambiati, nomeMio, incontroCambiato, regaliCambiati, perseCambiate } from "/app/moduli/flusso.js";
 import { filoCambiato } from "/app/moduli/flusso.js"; // schermata 18 del Filo (#360, linea C)
 import { creaAccesso, invitoDaLink } from "/app/moduli/accesso.js";
 import { creaSalvataggio } from "/app/moduli/salvataggio.js";
@@ -9,6 +9,7 @@ import { creaLista } from "/app/moduli/lista.js";
 import { creaZona } from "/app/moduli/zona.js";
 import { creaStanza } from "/app/moduli/stanza.js";
 import { creaChiamata } from "/app/moduli/chiamata.js";
+import { creaChiamatePerse } from "/app/moduli/chiamate_perse.js";
 import { creaVoce, collegaVoce } from "/app/moduli/voce.js";
 import { creaCompagni } from "/app/moduli/compagni.js";
 import { creaSentinella } from "/app/moduli/sentinella.js";
@@ -95,7 +96,7 @@ async function preparaAccesso() {
     const stanza = creaStanza({ supabaseUrl: config.supabaseUrl, supabaseAnonKey: config.supabaseAnonKey,
       token: () => accesso.token(), fetch: window.fetch.bind(window) });
     // Chiamate solo voce (#4): le richieste rispondono solo con ACCESSO_APP = «si»; altrimenti la sentinella si ferma.
-    const { telefono, sentinella } = preparaTelefono(config, accesso);
+    const { telefono, sentinella, chiamatePerse } = preparaTelefono(config, accesso);
     // Segnalazioni (#7): il modulo dopo «Chiudi e segnala» e «Segnala un problema»; chi segnala lo dice il token.
     // Senza connessione segnalazione e blocco restano nella memoria della pagina e partono al rientro (#7 Offline).
     const segnala = conAttesa(creaSegnala({ token: () => accesso.token(), fetch: window.fetch.bind(window) }), "invia", { finestra: window });
@@ -207,7 +208,7 @@ async function preparaAccesso() {
         token: () => accesso.token(), fetch: window.fetch.bind(window) });
     } catch { questionarioBeta = null; }
     const filoRiascolto = creaFiloRiascolto({ token: () => accesso.token(), fetch: window.fetch.bind(window), aggiorna: () => filoCambiato() });
-    return { aiuto, accesso, archivio, lista, zona, stanza, telefono, sentinella, segnala, blocca, chiavi, storico, appunti, esiti, sanzioni, erroreLink: dalLink && !dalLink.ok ? dalLink.motivo : null, questionarioBeta, porta, avvisiPorte, vostriIncontri, incontro, valutazione, riepilogo, regali, storicoRegali, coinProfilo, regaloRicevuto, filoDomenica, filoLunedi, filoRiascolto };
+    return { aiuto, accesso, archivio, lista, zona, stanza, telefono, sentinella, chiamatePerse, segnala, blocca, chiavi, storico, appunti, esiti, sanzioni, erroreLink: dalLink && !dalLink.ok ? dalLink.motivo : null, questionarioBeta, porta, avvisiPorte, vostriIncontri, incontro, valutazione, riepilogo, regali, storicoRegali, coinProfilo, regaloRicevuto, filoDomenica, filoLunedi, filoRiascolto };
   } catch {
     return {}; // senza configurazione si resta in anteprima
   }
@@ -243,7 +244,9 @@ function preparaTelefono(config, accesso) {
   telefono = creaTelefono({ compagni, linea: collegaVoce({ chiamata, voce }), chiamata, voce, diario,
     subito: () => sentinella && sentinella.subito(), cambiato: () => telefonoCambiato() });
   sentinella = creaSentinella({ leggi: () => chiamata.stato(), quando: (r) => telefono.aggiorna(r), pagina: document });
-  return { telefono, sentinella };
+  // «Chiamata persa» (#4 v1.5, niente push): una lettura all'apertura e quando l'app torna visibile.
+  const chiamatePerse = creaChiamatePerse({ chiamata, aggiorna: () => perseCambiate(), pagina: document });
+  return { telefono, sentinella, chiamatePerse };
 }
 
 preparaAccesso().then((opzioni) => avvia(document.getElementById("app"), opzioni));

@@ -54,7 +54,7 @@ export function testoTimer(restanti) {
 export function creaChiamata({ token, fetch: f = globalThis.fetch, attesa = ATTESA_MS }) {
   // «pulsanti» è una GET come lo stato (worker/chiamata_api.js, LETTURE); tutte le altre sono POST.
   async function richiesta(passo, corpo) {
-    const post = Boolean(passo) && passo !== "pulsanti";
+    const post = Boolean(passo) && passo !== "pulsanti" && passo !== "perse";
     const t = await Promise.resolve().then(token).catch(() => null);
     if (!t) return { ok: false, motivo: "accesso" };
     const ferma = new AbortController();
@@ -89,6 +89,12 @@ export function creaChiamata({ token, fetch: f = globalThis.fetch, attesa = ATTE
       if (dati.segnala === true) fine.segnala = true;
       if (passo === "dopo") return { ok: true, dopo: dati.dopo && typeof dati.dopo === "object" ? dati.dopo : null };
       if (passo === "richiameresti") return { ok: true, salvata: dati.salvata === true };
+      // «Chiamata persa» (spec v1.5): solo { chi, quando } con id valido e ora scritta.
+      if (passo === "perse") {
+        return { ok: true, perse: (Array.isArray(dati.perse) ? dati.perse : [])
+          .filter((x) => x && UUID.test(x.chi || "") && typeof x.quando === "string").map(({ chi, quando }) => ({ chi, quando })) };
+      }
+      if (passo === "perse/viste") return { ok: true };
       if (passo === "pulsanti") {
         const esito = { ok: true, pulsanti: pulsantiPuliti(dati.pulsanti), chiamate: chiamatePulite(dati.chiamate) };
         // Ordine dei suggerimenti di oggi (#380 punto 2): solo id validi, una volta sola; assente se il server non lo dà.
@@ -107,6 +113,12 @@ export function creaChiamata({ token, fetch: f = globalThis.fetch, attesa = ATTE
     stato: () => richiesta(null),
     // Testi sui pulsanti «Chiama» della stanza (3c-5b-2b): solo { id, testo } con id valido e testo ammesso.
     pulsanti: () => richiesta("pulsanti"),
+    // «Chiamata persa» (spec v1.5, niente push): chi ha provato a chiamarmi; «Ho capito» per una persona o (null) tutte.
+    perse: () => richiesta("perse"),
+    persaVista(chi = null) {
+      if (chi !== null && !UUID.test(chi || "")) return Promise.resolve({ ok: false, motivo: "dati" });
+      return richiesta("perse/viste", chi ? { chi } : {});
+    },
     async apri(verso, offerta) {
       if (!UUID.test(verso || "")) return { ok: false, motivo: "dati" };
       return richiesta("apri", { verso, offerta });
