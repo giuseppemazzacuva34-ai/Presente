@@ -1,7 +1,7 @@
 // Lavoro del lunedì (issue #3): dalla lettura del database alla scrittura delle stanze. Database finto, dati inventati.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { eseguiLunedi, primaDellApertura } from "../scripts/lavoro_lunedi.mjs";
+import { eseguiLunedi, primaDellApertura, recuperoDelLunedi } from "../scripts/lavoro_lunedi.mjs";
 import { oraDiRoma } from "../api/stanze.js";
 import { DOMANDE } from "../api/questionario.js";
 
@@ -65,9 +65,35 @@ test("in automatico gira solo lunedì tra le 00:00 e le 8:59 di Roma, prima dell
   assert.equal(primaDellApertura(oraDiRoma(2027, 4, 4, 23, 35)), false); // domenica d'estate
   assert.equal(primaDellApertura(oraDiRoma(2026, 11, 10, 0, 35)), false); // martedì
   const db = databaseFinto();
-  const esito = await eseguiLunedi({ rpc: db.rpc, adesso: oraDiRoma(2026, 11, 9, 9, 5), accessoApp: "si", modo: "automatico" });
+  const esito = await eseguiLunedi({ rpc: db.rpc, adesso: oraDiRoma(2026, 11, 10, 0, 35), accessoApp: "si", modo: "automatico" });
   assert.equal(esito.esito, "fuori_orario");
   assert.equal(db.chiamate.length, 0);
+});
+
+// 14/12: GitHub ha fatto partire le esecuzioni programmate alle 11:09 e alle 11:57 di Roma, dopo l'apertura: con la sola
+// finestra 0:00–8:59 le stanze della settimana non si sarebbero mai formate. Recupero: lunedì dalle 9:00 alle 23:59
+// si scrivono comunque le stanze di QUESTA settimana (apertura delle 9:00 di oggi), mai quelle del lunedì dopo.
+test("recupero: lunedì dopo le 9:00 (ritardo di GitHub) scrive comunque le stanze di questa settimana", async () => {
+  assert.equal(recuperoDelLunedi(oraDiRoma(2026, 11, 9, 9, 0)), true);
+  assert.equal(recuperoDelLunedi(oraDiRoma(2026, 11, 9, 11, 9)), true);
+  assert.equal(recuperoDelLunedi(oraDiRoma(2026, 11, 9, 23, 59)), true);
+  assert.equal(recuperoDelLunedi(oraDiRoma(2026, 11, 9, 8, 59)), false); // prima delle 9 vale la finestra normale
+  assert.equal(recuperoDelLunedi(oraDiRoma(2026, 11, 10, 0, 5)), false); // martedì: troppo tardi
+  assert.equal(recuperoDelLunedi(oraDiRoma(2026, 11, 8, 23, 35)), false); // domenica
+  assert.equal(recuperoDelLunedi(oraDiRoma(2027, 4, 5, 11, 0)), true); // lunedì d'estate
+  const db = databaseFinto();
+  const esito = await eseguiLunedi({ rpc: db.rpc, adesso: oraDiRoma(2026, 11, 9, 11, 9), accessoApp: "si", modo: "automatico" });
+  assert.equal(esito.esito, "scritto");
+  assert.equal(esito.recupero, true);
+  assert.equal(db.chiamate[0].argomenti.apre, LUNEDI.toISOString()); // le conferme di questo lunedì, non del prossimo
+  const dati = db.chiamate.find((c) => c.nome === "scrivi_settimana").argomenti.dati;
+  assert.equal(dati.apre_il, LUNEDI.toISOString());
+});
+
+test("recupero: se le stanze erano già scritte nella notte, «già fatta» e nient'altro", async () => {
+  const db = databaseFinto({ giaFatta: true });
+  const esito = await eseguiLunedi({ rpc: db.rpc, adesso: oraDiRoma(2026, 11, 9, 11, 57), accessoApp: "si", modo: "automatico" });
+  assert.equal(esito.esito, "gia_fatta");
 });
 
 test("lunedì alle 00:35: legge le righe dell'apertura, conta le aree dal database e scrive le stanze", async () => {

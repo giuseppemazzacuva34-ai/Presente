@@ -1,6 +1,6 @@
 // Lavoro del lunedì (Fase 2, issue #3): legge chi ha confermato, forma le stanze, le scrive. Gira dalla GitHub Action
 // «Stanze» (.github/workflows/stanze.yml) ogni lunedì alle 00:30 di Roma (D151 A), costo zero; le stanze aprono alle 9:00.
-//   node scripts/lavoro_lunedi.mjs            modo da MODO: «automatico» (solo lunedì 00:00–8:59 di Roma) o «prova»
+//   node scripts/lavoro_lunedi.mjs            modo da MODO: «automatico» (lunedì 00:00–8:59 di Roma; recupero fino alle 23:59) o «prova»
 //   MODO=straordinaria (o straordinaria_prova): stanza straordinaria del test interno (D158 A, solo dopo la decisione
 //   di Giuseppe): a settimana aperta, con almeno 3 giorni prima della chiusura di domenica alle 21, con chi ha confermato
 //   per il lunedì dopo. Stanza gratis e fuori dal conto delle stanze (migrazione 20261130220000_stanza_straordinaria.sql).
@@ -25,6 +25,15 @@ export function primaDellApertura(adesso) {
   return parti.weekday === "Mon" && Number(parti.hour) < 9;
 }
 
+// Recupero (14/12): GitHub può far partire le esecuzioni programmate con ore di ritardo (il 14/12 alle 11:09 e alle 11:57
+// di Roma). Se nessuna è arrivata prima delle 9, lunedì fino alle 23:59 si scrivono comunque le stanze di QUESTA
+// settimana: aprono in ritardo invece di saltare la settimana. Le conferme lette restano quelle chiuse domenica alle 23:59.
+export function recuperoDelLunedi(adesso) {
+  const parti = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: FUSO, weekday: "short", hour: "2-digit", hourCycle: "h23" })
+    .formatToParts(adesso).map((p) => [p.type, p.value]));
+  return parti.weekday === "Mon" && Number(parti.hour) >= 9;
+}
+
 // rpc(nome, argomenti) → risultato della funzione del database. Restituisce solo un riassunto in numeri.
 const MODI = ["automatico", "prova", "straordinaria", "straordinaria_prova"];
 export function modoDa(valore) {
@@ -36,12 +45,14 @@ const TRE_GIORNI = 3 * 86400000;
 export async function eseguiLunedi({ rpc, adesso = new Date(), accessoApp, modo = "automatico" }) {
   if (accessoApp !== "si" && accessoApp !== "tester") return { esito: "spento" };
   if (modo === "straordinaria" || modo === "straordinaria_prova") return eseguiStraordinaria({ rpc, adesso, prova: modo !== "straordinaria" });
-  if (modo !== "prova" && !primaDellApertura(adesso)) return { esito: "fuori_orario" };
+  const recupero = modo !== "prova" && recuperoDelLunedi(adesso);
+  if (modo !== "prova" && !recupero && !primaDellApertura(adesso)) return { esito: "fuori_orario" };
 
   // Lunedì notte la stanza della settimana non è ancora aperta (la vecchia ha chiuso domenica alle 21): settimanaStanza()
-  // dà l'apertura delle 9:00 di oggi. Prova durante una stanza aperta: la prossima apertura.
+  // dà l'apertura delle 9:00 di oggi. Prova durante una stanza aperta: la prossima apertura. Recupero del lunedì dopo
+  // le 9: l'apertura di oggi, già passata (le stanze sono subito aperte).
   let { apre, aperta } = settimanaStanza(adesso);
-  if (aperta) apre = settimanaStanza(new Date(apre.getTime() + 7 * 86400000)).apre;
+  if (aperta && !recupero) apre = settimanaStanza(new Date(apre.getTime() + 7 * 86400000)).apre;
   const settimana = await calcola(rpc, apre);
   const riassunto = riassuntoDi(settimana);
   if (modo === "prova") return { esito: "prova", ...riassunto };
@@ -54,8 +65,9 @@ export async function eseguiLunedi({ rpc, adesso = new Date(), accessoApp, modo 
   const pulite = await rpc("pulisci_stanze_chiuse", {});
   const pulizia = { carte_viste: Number(pulite?.carte_viste) || 0, richiameresti: Number(pulite?.richiameresti) || 0 };
   const scritto = await rpc("scrivi_settimana", { dati });
-  if (scritto?.gia_fatta) return { esito: "gia_fatta", ...riassunto, pulizia };
-  return { esito: "scritto", ...riassunto, stanze: Number(scritto.stanze), membri: Number(scritto.membri), pulizia };
+  const extra = recupero ? { recupero: true } : {};
+  if (scritto?.gia_fatta) return { esito: "gia_fatta", ...riassunto, pulizia, ...extra };
+  return { esito: "scritto", ...riassunto, stanze: Number(scritto.stanze), membri: Number(scritto.membri), pulizia, ...extra };
 }
 
 // Stanza straordinaria (D158 A): la settimana è già aperta; le persone sono quelle che hanno confermato per il lunedì
