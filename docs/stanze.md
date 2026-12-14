@@ -222,8 +222,13 @@ Ogni lunedì alle 00:30 di Roma (D151 A, dal 23/11; prima alle 9) la GitHub Acti
 
 Le stanze **aprono sempre alle 9:00**: comporle alle 00:30 lascia al Filo (#360) il tempo di registrare il vocale di
 benvenuto. La Action parte domenica alle 22:35 e alle 23:35 UTC (una delle due cade sempre alle 00:35 di Roma, estate e
-inverno) e lunedì alle 6:05 UTC come riserva; scrive solo lunedì tra le 00:00 e le 8:59 di Roma (le conferme si chiudono
-domenica alle 23:59) e le partenze dopo la prima trovano le stanze già scritte. A mano: Actions → «Stanze» → «prova» calcola la prossima apertura e scrive nel log **solo numeri**
+inverno) e lunedì alle 2:05 e alle 6:05 UTC come riserve; scrive lunedì tra le 00:00 e le 8:59 di Roma (le conferme si
+chiudono domenica alle 23:59) e le partenze dopo la prima trovano le stanze già scritte.
+**Recupero (14/12)**: GitHub può far partire le esecuzioni programmate con ore di ritardo (il 14/12 sono arrivate alle
+11:09 e alle 11:57 di Roma e non hanno scritto nulla). Ora, se nessuna partenza arriva prima delle 9, lunedì fino alle
+23:59 il lavoro scrive comunque le stanze di **questa** settimana con le conferme chiuse domenica: aprono in ritardo
+invece di saltare la settimana (nel log `"recupero": true`). Altre due partenze, alle 10:05 e alle 15:05 UTC, coprono i
+ritardi lunghi. A mano: Actions → «Stanze» → «prova» calcola la prossima apertura e scrive nel log **solo numeri**
 (stanze, persone, motivi di attesa). **Spento finché `ACCESSO_APP` non vale «si».** Mancano ancora: il blocco (#7, oggi
 nessuna coppia bloccata) e il conteggio dei crediti (contatore interno, dopo la #6). Prove: `test/lavoro_lunedi.test.mjs`
 e i controlli «lunedì:» in `supabase/test/regole_per_riga.sql`.
