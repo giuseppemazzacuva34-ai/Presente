@@ -702,8 +702,8 @@ body:has(.chiamata.in-corso) { background: transparent; }
 .chiamata.in-corso .banner-chiamata { background: rgba(242, 237, 228, 0.92); color: #0E0D10; border-radius: 10px; padding: 7px 10px; font-size: 11.5px; text-align: center; }
 .chiamata.in-corso h1 { font-family: var(--serif); font-weight: 400; font-style: normal; font-size: 31px; line-height: 1.05; letter-spacing: -0.01em; margin: 8px 0 0; }
 .chiamata.in-corso .timer-chiamata { font-family: var(--serif); font-style: italic; font-size: 64px; line-height: 1; text-align: center; margin: 0; }
-.chiamata.in-corso .timer-chiamata.ultimo-minuto { color: #F05A43; }
-.chiamata.in-corso .avviso-chiamata { border: 0; padding: 0; color: #A8A29A; font-size: 15px; }
+.chiamata.in-corso .timer-chiamata.ultimo-minuto { color: #F2EDE4; }
+.chiamata.in-corso .avviso-chiamata { border: 0; padding: 0; color: #F2EDE4; font-size: 15px; }
 .chiamata.in-corso .onda-grande.in-chiamata span { animation: batti 1.5s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .chiamata.in-corso .onda-grande.in-chiamata span { animation: none; } }
 .chiamata.in-corso .carta-chiamata { background: rgba(21, 18, 23, 0.85); text-align: left; }
