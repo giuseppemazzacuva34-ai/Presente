@@ -27,5 +27,5 @@ test("D163 A: nell'ultimo minuto timer e avviso sono in crema, non più rosso o 
   assert.match(regola(".chiamata.in-corso .timer-chiamata.ultimo-minuto"), /color: #F2EDE4;/);
   assert.match(regola(".chiamata.in-corso .avviso-chiamata"), /color: #F2EDE4;/);
   const sw = readFileSync(new URL("../landing/app/sw.js", import.meta.url), "utf8");
-  assert.ok(!sw.includes('"presente-app-104"'), "versione della cache aumentata");
+  assert.ok(!sw.includes('"presente-app-104"') && !sw.includes('"presente-app-105"'), "versione della cache aumentata (105 è della #618)");
 });
