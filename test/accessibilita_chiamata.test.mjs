@@ -20,3 +20,12 @@ test("tastiera: tendine, caselle e interruttori dell'app hanno un contorno visib
   assert.match(r, /outline-offset: 2px/);
 });
 
+
+// D163 A (in attesa della scelta di Giuseppe): nell'ultimo minuto timer e «Ancora un minuto» in crema #F2EDE4
+// (7,0:1 sopra le luci rosse misurato l'11/12); l'urgenza la dice l'avviso.
+test("D163 A: nell'ultimo minuto timer e avviso sono in crema, non più rosso o grigio", () => {
+  assert.match(regola(".chiamata.in-corso .timer-chiamata.ultimo-minuto"), /color: #F2EDE4;/);
+  assert.match(regola(".chiamata.in-corso .avviso-chiamata"), /color: #F2EDE4;/);
+  const sw = readFileSync(new URL("../landing/app/sw.js", import.meta.url), "utf8");
+  assert.ok(!sw.includes('"presente-app-104"') && !sw.includes('"presente-app-105"'), "versione della cache aumentata (105 è della #618)");
+});
