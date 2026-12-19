@@ -43,5 +43,5 @@ test("tester in elenco: account e email con link e codice partono davvero", asyn
   const s = fetchComeWorkers({ "/auth/v1/admin/users": [422, {}], "/auth/v1/otp": [200, {}] });
   const r = await accessoTester(richiesta({ email: "giuseppe@example.com" }), ENV, s.f);
   assert.deepEqual(await r.json(), { ok: true });
-  assert.deepEqual(s.chiamate, ["/auth/v1/admin/users", "/auth/v1/otp"]);
+  assert.deepEqual(s.chiamate, ["/auth/v1/admin/users", "/auth/v1/otp", "/rest/v1/rpc/azzera_codici_sbagliati"]);
 });

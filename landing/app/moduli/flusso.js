@@ -1009,7 +1009,14 @@ function emailVera() {
     email.attesa = true; email.errore = ""; disegna();
     const r = await accesso.verificaCodice(stato.email, email.codice);
     email.attesa = false;
-    if (r.ok) { email.inviata = false; if (archivio) riprendi(); else vai(2); } else { email.errore = MESSAGGI[r.motivo] || MESSAGGI.codice; disegna(); }
+    if (r.ok) { email.inviata = false; if (archivio) riprendi(); else vai(2); return; }
+    if (r.motivo === "bloccato") {
+      // 5 codici sbagliati (#2 v1.2): il server ha bloccato; una nuova email azzera il blocco.
+      email.codice = ""; email.attesa = true; disegna();
+      await accesso.mandaLink(stato.email, location.origin + "/app/");
+      email.attesa = false;
+    }
+    email.errore = MESSAGGI[r.motivo] || MESSAGGI.codice; disegna();
   };
   const codice = h("input", { type: "text", id: "codice", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "7", value: email.codice,
     placeholder: "123456", oninput: (e) => { email.codice = e.target.value.replace(/[^\d]/g, ""); ricontrolla(); } });

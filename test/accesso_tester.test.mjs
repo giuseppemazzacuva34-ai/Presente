@@ -80,8 +80,11 @@ test("con «tester» un'email in lista: account creato se manca, poi email con l
   const r = await accessoTester(richiesta({ email: " Prova.Tester@Example.com " }), ENV, s.f);
   assert.equal(r.status, 200);
   assert.deepEqual(await r.json(), { ok: true });
-  assert.equal(s.chiamate.length, 2);
-  const [crea, otp] = s.chiamate;
+  // Terza chiamata (#2 v1.2): la nuova email azzera i codici sbagliati, con la sola impronta dell'email.
+  assert.equal(s.chiamate.length, 3);
+  const [crea, otp, azzera] = s.chiamate;
+  assert.equal(new URL(azzera.url).pathname, "/rest/v1/rpc/azzera_codici_sbagliati");
+  assert.match(azzera.corpo.p_impronta, /^[0-9a-f]{64}$/);
   assert.equal(new URL(crea.url).pathname, "/auth/v1/admin/users");
   assert.equal(crea.headers.apikey, "chiave-server-finta");
   assert.deepEqual(crea.corpo, { email: "prova.tester@example.com", email_confirm: true });

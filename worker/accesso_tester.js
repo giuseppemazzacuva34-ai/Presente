@@ -18,6 +18,7 @@
 // Motivi per l'app: invito_assente, invito_usato, invito_scaduto, email_esistente (testi della spec #8 v1.1 punto 4).
 
 import { pulisciInvito, formatoInvito, improntaInvito } from "./inviti_tester.js";
+import { improntaEmail } from "./codice_accesso.js";
 
 export const PERCORSO_ACCESSO_TESTER = "/app/api/accesso";
 const URL_SUPABASE = /^https:\/\/[a-z0-9]{20}\.supabase\.co$/;
@@ -172,6 +173,8 @@ async function mandaEmail(s, email, nostra) {
   }));
   if (otp.status === 429) return risposta(200, { ok: false, motivo: "troppe" });
   if (!otp.ok) return risposta(200, { ok: false, motivo: "generico" });
+  // Nuova email = nuovo codice: si azzerano i codici sbagliati (#2 v1.2, worker/codice_accesso.js).
+  await rpc(s, "azzera_codici_sbagliati", { p_impronta: await improntaEmail(email) });
   return risposta(200, { ok: true });
 }
 
