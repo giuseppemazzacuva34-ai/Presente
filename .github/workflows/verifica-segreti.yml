@@ -32,6 +32,7 @@ jobs:
           set +x
           set -u
           errori=0
+          token_ok=no
           esito() { echo "$1: $2"; echo "| \`$1\` | $2 |" >> "$GITHUB_STEP_SUMMARY"; }
           male() { esito "$1" "❌ $2"; errori=$((errori + 1)); }
           bene() { esito "$1" "✅ $2"; }
@@ -91,6 +92,7 @@ jobs:
           except Exception: print("")')
             if [ "$c" = 200 ]; then
               bene SUPABASE_ACCESS_TOKEN "accettato, progetto trovato"
+              token_ok=si
               [ "$regione" = "eu-central-1" ] && bene "Regione" "eu-central-1 (Francoforte)" || male "Regione" "il progetto non è a Francoforte ($regione)"
             else male SUPABASE_ACCESS_TOKEN "rifiutato o progetto non trovato (risposta $c)"; fi
           fi
@@ -144,7 +146,12 @@ jobs:
           esac
 
           # 10. Impostazioni di accesso di Supabase (solo sì/no e numeri, mai indirizzi o chiavi).
-          if [ -n "$REF" ] && [ -n "$SUPABASE_ACCESS_TOKEN" ]; then
+          #     Solo con il token di gestione accettato: con un token rifiutato la risposta è un errore e le righe
+          #     qui sotto direbbero cose false (es. «iscrizioni ancora accese»).
+          if [ "$token_ok" != si ]; then
+            esito "Supabase Auth e log" "ℹ️ non controllati: serve un SUPABASE_ACCESS_TOKEN valido"
+          fi
+          if [ "$token_ok" = si ]; then
             cfg=$(curl -sS --max-time 20 -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$REF/config/auth" 2>/dev/null || echo '{}')
             printf '%s' "$cfg" | python3 -c 'import json,sys,os
           try: d = json.load(sys.stdin)
@@ -165,7 +172,7 @@ jobs:
           fi
 
           # 11. Ultimi errori di accesso di Supabase (3 ore). Solo percorso, stato e messaggio, email e indirizzi oscurati.
-          if [ -n "$REF" ] && [ -n "$SUPABASE_ACCESS_TOKEN" ]; then
+          if [ "$token_ok" = si ]; then
             fine=$(date -u +%Y-%m-%dT%H:%M:%SZ); inizio=$(date -u -d '-3 hours' +%Y-%m-%dT%H:%M:%SZ)
             sql="select timestamp, event_message from logs where source = 'auth_logs' order by timestamp desc limit 100"
             log=$(curl -sS --max-time 30 -G -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
