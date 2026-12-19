@@ -11,6 +11,7 @@ import { svelamentoApi, PERCORSO_SVELAMENTO } from "./svelamento_api.js";
 import { incontroApi, PERCORSO_INCONTRO } from "./incontro_api.js";
 import { regaliApi, PERCORSO_REGALI } from "./regali_api.js";
 import { accessoTester, cancelloTester, PERCORSO_ACCESSO_TESTER, modoAccesso } from "./accesso_tester.js";
+import { codiceAccesso, PERCORSO_CODICE } from "./codice_accesso.js";
 import { coinApi, PERCORSO_COIN } from "./coin_api.js";
 import { filoApi, PERCORSO_FILO } from "./filo_api.js";
 import { filoVocaleApi, PERCORSO_FILO_VOCALE } from "./filo_vocale_api.js";
@@ -64,6 +65,8 @@ export function eApp(pathname) {
 export async function app(request, env, f = fetch) {
   const url = new URL(request.url);
   if (url.pathname === PERCORSO_ACCESSO_TESTER) return conIntestazioniApp(await accessoTester(request, env, f), url.pathname);
+  // Codice di 6 cifre (#2 v1.2): prima del login non c'è token, quindi passa prima del cancello dei tester.
+  if (url.pathname === PERCORSO_CODICE) return conIntestazioniApp(await codiceAccesso(request, env, f), url.pathname);
   // ACCESSO_APP = «tester»: le API rispondono solo a chi ha l'email nel segreto EMAIL_TESTER (worker/accesso_tester.js).
   // Superato il controllo, l'API vede l'accesso acceso come con «si». I lavori programmati girano anche con «tester» (esistono solo account in elenco).
   if (url.pathname.startsWith("/app/api/") && modoAccesso(env) === "tester") {

@@ -39,7 +39,7 @@ test("invito valido: riserva, account con il segno dell'invito (app_metadata), l
   const r = await accessoTester(richiesta({ email: " Nuova@Example.com ", invito: "abcd-efgh-23" }), ENV, s.f);
   assert.deepEqual(await r.json(), { ok: true });
   assert.deepEqual(percorsi(s), ["/rest/v1/rpc/email_invitata", "/rest/v1/rpc/stato_invito_tester", "/rest/v1/rpc/riserva_invito_tester", "/auth/v1/admin/users",
-    "/rest/v1/rpc/conferma_invito_tester", "/auth/v1/otp"]);
+    "/rest/v1/rpc/conferma_invito_tester", "/auth/v1/otp", "/rest/v1/rpc/azzera_codici_sbagliati"]);
   const impronta = await improntaInvito(CODICE);
   assert.deepEqual(s.chiamate[1].corpo, { p_impronta: impronta });
   assert.deepEqual(s.chiamate[2].corpo, { p_impronta: impronta });
@@ -95,7 +95,7 @@ test("account non creato per un guasto: il codice si rilascia, messaggio generic
 test("chi è già entrato con un invito rientra con la sola email (email_invitata), senza creare account", async () => {
   const s = supabaseFinto({ "/rest/v1/rpc/email_invitata": [200, true] });
   assert.deepEqual(await (await accessoTester(richiesta({ email: "Nuova@example.com" }), ENV, s.f)).json(), { ok: true });
-  assert.deepEqual(percorsi(s), ["/rest/v1/rpc/email_invitata", "/auth/v1/otp"]);
+  assert.deepEqual(percorsi(s), ["/rest/v1/rpc/email_invitata", "/auth/v1/otp", "/rest/v1/rpc/azzera_codici_sbagliati"]);
   assert.deepEqual(s.chiamate[0].corpo, { p_email: "nuova@example.com" });
   assert.equal(s.chiamate[0].headers.apikey, "chiave-server-finta");
 });
@@ -103,13 +103,13 @@ test("chi è già entrato con un invito rientra con la sola email (email_invitat
 test("chi è già entrato con un invito e riapre il link: entra lo stesso, il codice non si consuma di nuovo", async () => {
   const s = supabaseFinto({ "/rest/v1/rpc/email_invitata": [200, true], "/rest/v1/rpc/stato_invito_tester": [200, "usato"] });
   assert.deepEqual(await (await accessoTester(richiesta({ email: "nuova@example.com", invito: CODICE }), ENV, s.f)).json(), { ok: true });
-  assert.deepEqual(percorsi(s), ["/rest/v1/rpc/email_invitata", "/auth/v1/otp"]);
+  assert.deepEqual(percorsi(s), ["/rest/v1/rpc/email_invitata", "/auth/v1/otp", "/rest/v1/rpc/azzera_codici_sbagliati"]);
 });
 
 test("l'email di Giuseppe in EMAIL_TESTER entra come prima, anche con un invito nel link (il codice non si tocca)", async () => {
   const s = supabaseFinto({ "/auth/v1/admin/users": [422, {}] });
   assert.deepEqual(await (await accessoTester(richiesta({ email: "giuseppe@example.com", invito: CODICE }), ENV, s.f)).json(), { ok: true });
-  assert.deepEqual(percorsi(s), ["/auth/v1/admin/users", "/auth/v1/otp"]);
+  assert.deepEqual(percorsi(s), ["/auth/v1/admin/users", "/auth/v1/otp", "/rest/v1/rpc/azzera_codici_sbagliati"]);
 });
 
 test("database che non risponde mentre controlla il codice: messaggio generico, nessun account", async () => {

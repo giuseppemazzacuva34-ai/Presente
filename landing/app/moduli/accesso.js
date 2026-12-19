@@ -19,6 +19,8 @@ export const MESSAGGI = {
   troppe: "Hai chiesto troppi link in poco tempo. Riprova tra qualche minuto.",
   scaduto: "Link scaduto, te ne mandiamo un altro.",
   codice: "Codice sbagliato o scaduto. Controlla l'ultima email o chiedine un altro.",
+  // 5 codici sbagliati di fila (#2 v1.2): il server blocca e l'app manda subito una nuova email.
+  bloccato: "Troppi tentativi. Ti mandiamo una nuova email.",
   rete: "Non riusciamo a collegarci. Controlla la connessione e riprova.",
   generico: "Qualcosa non ha funzionato. Riprova tra poco.",
   // Solo con ACCESSO_APP = «tester»: l'email non è tra quelle dei tester.
@@ -104,6 +106,24 @@ export function creaAccesso({ supabaseUrl, supabaseAnonKey, fetch: f = globalThi
     return { ok: false, motivo: MOTIVI_SERVER.has(dati?.motivo) ? dati.motivo : "generico" };
   }
 
+  // Con «tester» il codice passa dal Worker (/app/api/codice), che conta i codici sbagliati (#2 v1.2): al 5° «bloccato».
+  async function verificaCodiceServer(email, codice) {
+    let risposta;
+    try {
+      risposta = await f("/app/api/codice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, codice }) });
+    } catch {
+      return { ok: false, motivo: "rete" };
+    }
+    let dati = null;
+    try { dati = await risposta.json(); } catch { /* corpo vuoto */ }
+    if (risposta.ok && dati?.ok === true) {
+      const s = daRisposta(dati.sessione);
+      return s ? { ok: true, sessione: imposta(s) } : { ok: false, motivo: "codice" };
+    }
+    const motivo = dati?.motivo;
+    return { ok: false, motivo: motivo === "bloccato" || motivo === "troppe" || motivo === "rete" ? motivo : "codice" };
+  }
+
   return {
     // Passo 2: manda l'email con il link e il codice. Crea l'account se non esiste.
     async mandaLink(email, ritorno) {
@@ -119,6 +139,7 @@ export function creaAccesso({ supabaseUrl, supabaseAnonKey, fetch: f = globalThi
     async verificaCodice(email, codice) {
       const pulito = String(codice || "").replace(/\s+/g, "");
       if (!/^\d{6}$/.test(pulito)) return { ok: false, motivo: "codice" };
+      if (viaServer) return verificaCodiceServer(String(email || "").trim().toLowerCase(), pulito);
       const r = await chiama("/auth/v1/verify", { corpo: { type: "email", email: String(email || "").trim().toLowerCase(), token: pulito } });
       if (!r.ok) return { ok: false, motivo: r.motivo === "rete" || r.motivo === "troppe" ? r.motivo : "codice" };
       const s = daRisposta(r.dati);

@@ -35,3 +35,5 @@ grant select on storage.buckets to anon, authenticated, service_role;
 create function storage.foldername(name text) returns text[] language sql immutable as $$
   select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1]
 $$;
+-- Ruolo con cui Supabase Auth chiama gli agganci («Auth Hooks», es. Custom Access Token).
+create role supabase_auth_admin nologin;
