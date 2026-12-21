@@ -25,20 +25,22 @@ create function pg_temp.p(n integer) returns uuid language sql immutable as $$
 $$;
 
 begin;
--- Valori dopo il secondo spostamento (#8 v1.4 del CPO, 18/12: onda 1 nella stanza di lunedì 21/12): stanze aperte dal
--- 21/12 al 27/12, finestra dal 27/12 21:30 al 3/1 21:30 (ora di Roma). Una riga sola.
+-- Valori dopo il terzo spostamento (#8 v1.4 del CPO, caso «se anche il 21/12 non si forma»: lunedì 21/12 nessuna stanza,
+-- onda 1 nella stanza di lunedì 28/12): stanze aperte dal 28/12 al 3/1, finestra dal 3/1 21:30 al 10/1 21:30 (ora di
+-- Roma). Una riga sola.
 select pg_temp.ok((select count(*) = 1 from public.questionario_beta_finestra), 'una sola finestra');
-select pg_temp.ok((select stanze_dal = '2026-12-20 23:00:00+00' and stanze_al = '2026-12-27 23:00:00+00'
-                     and apre = '2026-12-27 20:30:00+00' and chiude = '2027-01-03 20:30:00+00'
-                   from public.questionario_beta_finestra), 'finestra spostata alla settimana del 21/12 (27/12 21:30 di Roma, 7 giorni)');
+select pg_temp.ok((select stanze_dal = '2026-12-27 23:00:00+00' and stanze_al = '2027-01-03 23:00:00+00'
+                     and apre = '2027-01-03 20:30:00+00' and chiude = '2027-01-10 20:30:00+00'
+                   from public.questionario_beta_finestra), 'finestra spostata alla settimana del 28/12 (3/1 21:30 di Roma, 7 giorni)');
 -- Criteri v1.4 con l'ora finta (stessa condizione di questionario_beta_per_me: apre <= ora < chiude).
 create function pg_temp.aperto(ora timestamptz) returns boolean language sql as $$
   select exists (select 1 from public.questionario_beta_finestra f where ora >= f.apre and ora < f.chiude)
 $$;
-select pg_temp.ok(not pg_temp.aperto('2026-12-20 21:30:00+01'), 'dom 20/12 21:30 il questionario non compare');
-select pg_temp.ok(pg_temp.aperto('2026-12-27 21:30:00+01'), 'dom 27/12 21:30 il questionario compare');
-select pg_temp.ok(pg_temp.aperto('2027-01-03 21:29:00+01'), 'dom 3/1 21:29 compare ancora');
-select pg_temp.ok(not pg_temp.aperto('2027-01-03 21:31:00+01'), 'dom 3/1 21:31 non compare più');
+select pg_temp.ok(not pg_temp.aperto('2026-12-27 21:30:00+01'), 'dom 27/12 21:30 il questionario non compare');
+select pg_temp.ok(not pg_temp.aperto('2027-01-03 21:29:00+01'), 'dom 3/1 21:29 non compare ancora');
+select pg_temp.ok(pg_temp.aperto('2027-01-03 21:30:00+01'), 'dom 3/1 21:30 il questionario compare');
+select pg_temp.ok(pg_temp.aperto('2027-01-10 21:29:00+01'), 'dom 10/1 21:29 compare ancora');
+select pg_temp.ok(not pg_temp.aperto('2027-01-10 21:31:00+01'), 'dom 10/1 21:31 non compare più');
 
 insert into auth.users (id, email) select pg_temp.p(n), 'qb' || n || '@example.com' from generate_series(1, 4) n;
 insert into public.profili (id, nome, data_nascita, provincia, mi_presento_come)
