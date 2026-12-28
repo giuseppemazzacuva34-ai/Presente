@@ -112,9 +112,10 @@ Tutto quello della strada A (punti 1-2), più:
 
 ### Date della beta che vengono prima
 
-- Codici e «Ci sarò» per la stanza di **lunedì 28/12** entro **domenica 27/12 alle 23:59** (oggi 0 codici).
-- Se il 28/12 non si forma: lunedì 28/12 sera il CTO sposta il questionario a 10/1 21:30 → 17/1 21:30 e la misura
-  all'11/1 alle 12:00 (#8 v1.5, PR #625 già pronta in bozza). È l'ultimo slittamento.
+- La stanza del 28/12 non si è formata (0 codici). Fatto il 28/12 (#8 v1.5, PR #625): onda 1 nella stanza di
+  **lunedì 4/1**, questionario 10/1 21:30 → 17/1 21:30, misura l'11/1 alle 12:00. È l'ultimo slittamento automatico.
+- Codici d'invito e «Ci sarò» per la stanza del 4/1 entro **domenica 3/1 alle 23:59** (li crea solo Giuseppe, dal
+  pannello). Se anche il 4/1 non si forma, la beta diventa la prima settimana dopo il lancio e decide Giuseppe.
 - Rischio che resta: nessuna settimana intera provata da persone vere su telefoni veri (#4, #11). La rete sono i tempi
   della #9 (12/48 ore).
 
