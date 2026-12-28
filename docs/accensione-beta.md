@@ -45,6 +45,79 @@ Girano già anche i lavori programmati (valgono con «si» e con «tester»):
 | Revisione del CISO su questa lista | vulnerabilita | requisito già scritto nel README (T15) |
 | Informativa dell'app approvata per il pubblico | cfo → Giuseppe | requisito già scritto nel README (T08) |
 
+## Lista finale per l'apertura (CTO, 26/12)
+
+Controllata il 26/12 alle 9:20 su `main` (3dd053f) e con «Prova percorso» lanciata alle 9:20 (esito: success).
+Completa il «minimo per aprire» del CPO (#8 v1.5). **Come si apre lo decide Giuseppe**: qui c'è solo cosa
+serve, tecnicamente, per ciascuna strada.
+
+skill_usate: presente-contesto-marketing, cro, signup, presente-regole-sviluppo, verification-before-completion
+tecnica: verification-before-completion › ogni riga viene da un controllo eseguito oggi o dal codice citato
+
+### Stato al 26/12 (controllato)
+
+| Cosa | Esito | Da dove |
+|---|---|---|
+| App pubblicata in produzione | ✅ 200, `modo=tester` | «Prova percorso», passi `app` e `config` |
+| Accesso chiuso a chi non è invitato | ✅ fuori elenco «non_aperto», invito inesistente «invito_assente», API senza token 401 | «Prova percorso» |
+| Modulo del questionario finale | ✅ 200 | «Prova percorso», passo `questionario_beta` |
+| Codici d'invito | ⚠️ creati 0, usati 0 | «Prova percorso» |
+| Stanze che si formerebbero lunedì 28/12 | ⚠️ 0 stanze, 0 persone | «Stanze» in modo prova dentro «Prova percorso» |
+| Controlli su `main` | ✅ Verifica, Workers Builds, Migrazioni, Database | check di 3dd053f |
+| Token di gestione Supabase | ❌ rifiutato (401) | «Verifica segreti» del 21/12 |
+| Pagamenti veri | spenti (D150 A) | `worker/coin_api.js`, `test/pagamenti_beta_d150.test.mjs` |
+
+Il token rifiutato non ferma le migrazioni (il flusso «Database» usa la password del database), ma impedisce di
+leggere le impostazioni di Supabase Auth: oggi **non si può controllare** se le iscrizioni libere sono spente e se le
+email partono da un servizio SMTP vero.
+
+### Strada A · «solo con invito» alla lista (proposta del CPO): nessuna modifica al codice
+
+`ACCESSO_APP` resta `"tester"`. Si entra solo con un link d'invito creato dal pannello.
+
+1. **Giuseppe** rinnova il token di gestione Supabase (segreto GitHub `SUPABASE_ACCESS_TOKEN`) e rilancia
+   «Verifica segreti»: deve tornare tutto ✅, con «Iscrizioni libere ✅ spente» e «Servizio email ✅ personalizzato
+   (SMTP)». Con il servizio di prova di Supabase le email arrivano solo al team del progetto, poche all'ora: con 140
+   inviti nessuno riuscirebbe a entrare.
+2. **Giuseppe** controlla in Cloudflare (Worker «presente» → Variables and Secrets) che ci siano `BREVO_API_KEY` ed
+   `EMAIL_SICUREZZA`: senza, gli avvisi di «Sono in difficoltà» (#7) non partono.
+3. **Giuseppe** crea i codici dal pannello (`/app/pannello.html` → «Codici d'invito»): **al massimo 20 per volta**,
+   quindi 7 giri per 140 persone. Ogni link scade alle 23:59 del settimo giorno dopo la creazione
+   (`scadenza_invito_tester`): crearli **il giorno stesso dell'invio**, non prima.
+4. **Giuseppe** manda i link (uno a persona, si vedono una volta sola). Nessun invio automatico dal codice.
+5. **CTO**: la mattina dopo, «Prova percorso» per contare codici usati e stanze del lunedì (solo numeri).
+6. La landing non cambia: resta la lista d'attesa con un solo pulsante.
+
+La prima stanza si forma il lunedì dopo l'invio, con chi ha completato il profilo: nessuna area ha 36 iscritti, quindi
+si parte dalla Stanza Italia (D27).
+
+### Strada B · aperta a tutti: una PR piccola + azioni di Giuseppe lo stesso giorno
+
+Tutto quello della strada A (punti 1-2), più:
+
+1. **CTO**: PR con `ACCESSO_APP: "si"` in `wrangler.jsonc` e, nella stessa PR, `scripts/prova_percorso.mjs`
+   aggiornato (con «si» i passi `config` e d'accesso diventano rossi apposta). Pronta in un turno, si unisce solo con la
+   decisione di Giuseppe.
+2. **Giuseppe**, subito dopo l'unione: Supabase → Authentication → Sign In / Providers → riaccendere «Allow new users
+   to sign up».
+3. **Giuseppe**: controllare i limiti di invio del servizio SMTP (se costano di più → decisione).
+4. Revisione del CISO sulla sezione «Cosa cambia con «si»» qui sopra (T15) e informativa dell'app approvata (T08).
+
+### Cosa resta spento in entrambe le strade (già così nel codice)
+
+- Incasso vero: nessun pagamento finché D164 (termini) non è decisa e il legale non risponde; si usano i crediti di
+  prova.
+- «Fai la foto» di #6: spento finché D160 non è decisa.
+- Agente della pagina Aiuto (#10), email di servizio e ambasciatrici (#624), serata del Filo (#382): dopo il lancio.
+
+### Date della beta che vengono prima
+
+- Codici e «Ci sarò» per la stanza di **lunedì 28/12** entro **domenica 27/12 alle 23:59** (oggi 0 codici).
+- Se il 28/12 non si forma: lunedì 28/12 sera il CTO sposta il questionario a 10/1 21:30 → 17/1 21:30 e la misura
+  all'11/1 alle 12:00 (#8 v1.5, PR #625 già pronta in bozza). È l'ultimo slittamento.
+- Rischio che resta: nessuna settimana intera provata da persone vere su telefoni veri (#4, #11). La rete sono i tempi
+  della #9 (12/48 ore).
+
 ## Pagamenti nella beta (D150: si torna ad A)
 
 D150 B diceva: pagamento vero con Gomry nella beta **solo se entro l'1/12** c'erano commissioni Gomry, contratto per
